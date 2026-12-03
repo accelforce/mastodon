@@ -2,7 +2,6 @@
 
 class Api::V1::AccountsController < Api::BaseController
   include DeprecationConcern
-  include RegistrationHelper
 
   before_action -> { authorize_if_got_token! :read, :'read:accounts' }, except: [:create, :follow, :unfollow, :remove_from_followers, :block, :unblock, :mute, :unmute]
   before_action -> { doorkeeper_authorize! :follow, :write, :'write:follows' }, only: [:follow, :unfollow, :remove_from_followers]
@@ -126,11 +125,7 @@ class Api::V1::AccountsController < Api::BaseController
     params.permit(:username, :email, :password, :agreement, :locale, :reason, :time_zone, :invite_code, :date_of_birth)
   end
 
-  def invite
-    Invite.find_by(code: params[:invite_code]) if params[:invite_code].present?
-  end
-
   def check_enabled_registrations
-    forbidden if ENV['SSO_ACCOUNT_SIGN_UP'].present? || !allowed_registration?(request.remote_ip, invite)
+    forbidden
   end
 end

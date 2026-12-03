@@ -96,13 +96,41 @@ RSpec.describe '/api/v1/accounts' do
 
   describe 'POST /api/v1/accounts' do
     subject do
-      post '/api/v1/accounts', headers: headers, params: { username: 'test', password: '12345678', email: 'hello@world.tld', agreement: agreement, date_of_birth: date_of_birth }
+      post '/api/v1/accounts', headers: headers, params: registration_params
     end
 
     let(:client_app) { Fabricate(:application) }
-    let(:token) { Fabricate(:client_credentials_token, application: client_app, scopes: 'read write') }
-    let(:agreement) { nil }
+    let(:scopes) { 'write:accounts' }
+    let(:token) { Fabricate(:client_credentials_token, application: client_app, scopes: scopes) }
+    let(:agreement) { 'true' }
     let(:date_of_birth) { nil }
+    let(:invite_code) { nil }
+    let(:registration_params) do
+      { username: 'test', password: '12345678', email: 'hello@world.tld', agreement: agreement, date_of_birth: date_of_birth, invite_code: invite_code }
+    end
+
+    before { Setting.registrations_mode = 'open' }
+
+    context 'without authentication' do
+      let(:headers) { {} }
+
+      it 'returns unauthorized' do
+        subject
+
+        expect(response).to have_http_status(401)
+      end
+    end
+
+    context 'without a registration scope' do
+      let(:scopes) { 'read' }
+
+      it 'returns the OAuth insufficient scope error' do
+        subject
+
+        expect(response).to have_http_status(403)
+        expect(response.parsed_body).to include(error: 'This action is outside the authorized scopes')
+      end
+    end
 
     context 'when not using client credentials token' do
       let(:token) { Fabricate(:accessible_access_token, application: client_app, scopes: 'read write', resource_owner_id: user.id) }
@@ -121,116 +149,75 @@ RSpec.describe '/api/v1/accounts' do
       end
     end
 
-    context 'when missing username value' do
-      subject do
-        post '/api/v1/accounts', headers: headers, params: { password: '12345678', email: 'hello@world.tld', agreement: 'true' }
-      end
+    shared_examples 'rejects API registration' do
+      it 'returns forbidden without creating registration records' do
+        headers # Issue the client credentials token before measuring writes.
 
-      it 'returns http unprocessable entity with username error message' do
         expect { subject }
           .to not_change(User, :count)
           .and not_change(Account, :count)
+          .and not_change(Doorkeeper::AccessToken, :count)
 
-        expect(response)
-          .to have_http_status(422)
-        expect(response.media_type)
-          .to eq('application/json')
-        expect(response.parsed_body)
-          .to include(
-            error: /Validation failed/,
-            details: include(username: contain_exactly(include(error: 'ERR_BLANK', description: /can't be blank/)))
-          )
+        expect(response).to have_http_status(403)
+        expect(response.media_type).to eq('application/json')
+        expect(response.parsed_body).to include(error: 'Forbidden')
       end
     end
 
-    context 'when age verification is enabled' do
+    context 'with open registration and an eligible date of birth' do
+      before { Setting.min_age = 16 }
+
+      let(:date_of_birth) { 17.years.ago.to_date.iso8601 }
+
+      it_behaves_like 'rejects API registration'
+    end
+
+    context 'with approval required and a date of birth below the age limit' do
       before do
+        Setting.registrations_mode = 'approved'
         Setting.min_age = 16
       end
 
-      let(:agreement) { 'true' }
+      let(:date_of_birth) { 13.years.ago.strftime('%d.%m.%Y') }
 
-      context 'when date of birth is below age limit' do
-        let(:date_of_birth) { 13.years.ago.strftime('%d.%m.%Y') }
-
-        it 'returns http unprocessable entity' do
-          expect { subject }
-            .to not_change(User, :count)
-            .and not_change(Account, :count)
-
-          expect(response)
-            .to have_http_status(422)
-          expect(response.content_type)
-            .to start_with('application/json')
-          expect(response.parsed_body)
-            .to include(
-              error: /Validation failed/,
-              details: include(date_of_birth: contain_exactly(include(error: 'ERR_BELOW_LIMIT', description: /below the age limit/)))
-            )
-        end
-      end
-
-      context 'when date of birth is over age limit' do
-        let(:date_of_birth) { 17.years.ago.strftime('%d.%m.%Y') }
-
-        it 'creates a user', :aggregate_failures do
-          expect { subject }
-            .to change(User, :count).by(1)
-            .and change(Account, :count).by(1)
-
-          expect(response)
-            .to have_http_status(200)
-          expect(response.content_type)
-            .to start_with('application/json')
-        end
-      end
-
-      context 'when date of birth is over age limit in ISO-8601 format' do
-        let(:date_of_birth) { 17.years.ago.to_date.iso8601 }
-
-        it 'creates a user', :aggregate_failures do
-          expect { subject }
-            .to change(User, :count).by(1)
-            .and change(Account, :count).by(1)
-
-          expect(response)
-            .to have_http_status(200)
-          expect(response.content_type)
-            .to start_with('application/json')
-        end
-      end
+      it_behaves_like 'rejects API registration'
     end
 
-    context 'when given truthy agreement' do
-      let(:agreement) { 'true' }
+    context 'with closed registration and a valid invite' do
+      let!(:invite) { Fabricate(:invite) }
+      let(:invite_code) { invite.code }
 
-      it 'creates a user', :aggregate_failures do
-        subject
+      before { Setting.registrations_mode = 'none' }
 
-        expect(response).to have_http_status(200)
-        expect(response.content_type)
-          .to start_with('application/json')
-        expect(response.parsed_body)
-          .to include(
-            access_token: be_present,
-            created_at: be_a(Integer),
-            token_type: 'Bearer'
-          )
-
-        user = User.find_by(email: 'hello@world.tld')
-        expect(user).to_not be_nil
-        expect(user.created_by_application_id).to eq client_app.id
-      end
+      it_behaves_like 'rejects API registration'
     end
 
-    context 'when given no agreement' do
-      it 'returns http unprocessable entity' do
-        subject
-
-        expect(response).to have_http_status(422)
-        expect(response.content_type)
-          .to start_with('application/json')
+    context 'with SSO registration configured' do
+      around do |example|
+        ClimateControl.modify(SSO_ACCOUNT_SIGN_UP: 'https://sso.example/signup') { example.run }
       end
+
+      it_behaves_like 'rejects API registration'
+    end
+
+    context 'without rule agreement' do
+      let(:agreement) { nil }
+
+      it_behaves_like 'rejects API registration'
+    end
+
+    context 'without a username' do
+      before { registration_params.delete(:username) }
+
+      it_behaves_like 'rejects API registration'
+    end
+
+    context 'with a malformed date of birth' do
+      before { Setting.min_age = 16 }
+
+      let(:date_of_birth) { 'invalid' }
+
+      it_behaves_like 'rejects API registration'
     end
   end
 
