@@ -61,7 +61,7 @@ jobs:
         id: buildx
 
       - name: Log in to Docker Hub
-        if: contains(inputs.push_to_images, 'tootsuite')
+        if: contains(inputs.push_to_images, 'tootsuite') || contains(inputs.push_to_images, 'accelforce/')
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -99,7 +99,7 @@ jobs:
           push: ${{ inputs.push_to_images != '' }}
           cache-from: ${{ inputs.cache && format('type=gha,scope=build-{0}-{1}', hashFiles(inputs.file_to_build), env.PLATFORM_PAIR) || '' }}
           cache-to: ${{ inputs.cache && format('type=gha,mode=max,scope=build-{0}-{1}', hashFiles(inputs.file_to_build), env.PLATFORM_PAIR) || '' }}
-          outputs: type=image,"name=${{ env.IMAGE_NAMES }}",push-by-digest=true,name-canonical=true,push=${{ inputs.push_to_images != '' }}
+          outputs: ${{ inputs.push_to_images != '' && format('type=image,"name={0}",push-by-digest=true,name-canonical=true,push=true', env.IMAGE_NAMES) || 'type=cacheonly' }}
 
       - name: Export digest
         if: ${{ inputs.push_to_images != '' }}
@@ -140,7 +140,7 @@ jobs:
           merge-multiple: true
 
       - name: Log in to Docker Hub
-        if: contains(inputs.push_to_images, 'tootsuite')
+        if: contains(inputs.push_to_images, 'tootsuite') || contains(inputs.push_to_images, 'accelforce/')
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}

@@ -3,8 +3,7 @@ on:
   merge_group:
   push:
     branches:
-      - 'main'
-      - 'stable-*'
+      - '**'
     paths: &paths
       - 'package.json'
       - 'yarn.lock'

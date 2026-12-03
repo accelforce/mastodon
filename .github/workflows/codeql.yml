@@ -3,11 +3,12 @@ name: 'CodeQL'
 on:
   merge_group:
   push:
-    branches: &branches
+    branches:
+      - '**'
+  pull_request:
+    branches:
       - 'main'
       - 'stable-*'
-  pull_request:
-    branches: *branches
   schedule:
     - cron: '22 6 * * 1'
 

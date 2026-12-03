@@ -4,8 +4,7 @@ on:
   merge_group:
   push:
     branches:
-      - 'main'
-      - 'stable-*'
+      - '**'
     paths: &paths
       - 'Gemfile*'
       - '.ruby-version'
