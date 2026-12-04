@@ -19,6 +19,37 @@ RSpec.describe ActivityPub::ProcessAccountService do
     stub_request(:get, "#{Addressable::URI.parse(payload['id']).origin}/.well-known/webfinger?resource=#{webfinger['subject']}").to_return(body: webfinger.to_json, headers: { 'Content-Type': 'application/jrd+json' })
   end
 
+  context 'with a remote Cat account' do
+    let(:payload) do
+      {
+        'id' => 'https://foo.test/actor',
+        'type' => 'Person',
+        'inbox' => 'https://foo.test/inbox',
+        'preferredUsername' => 'alice',
+        'isCat' => true,
+      }
+    end
+
+    let!(:account) { Fabricate(:account, username: 'alice', domain: 'foo.test', uri: payload['id']) }
+
+    before { stub_webfinger! }
+
+    it 'stores true and clears it on a subsequent false or missing value' do
+      expect(subject.call(payload)).to be_cat
+      expect(subject.call(payload.merge('isCat' => false))).to_not be_cat
+      expect(subject.call(payload)).to be_cat
+      expect(subject.call(payload.except('isCat'))).to_not be_cat
+      expect(account.reload).to_not be_cat
+    end
+
+    it 'retains the setting when only the key is fetched' do
+      account.update!(cat: true)
+
+      subject.call(payload.except('isCat'), only_key: true)
+      expect(account.reload).to be_cat
+    end
+  end
+
   context 'with property values, an avatar, and a profile header' do
     let(:payload) do
       {

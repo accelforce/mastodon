@@ -178,6 +178,10 @@ export const AccountEdit: FC = () => {
     history.push('/profile/featured_tags');
   }, [history]);
 
+  const handleCatToggle = useCallback(() => {
+    void dispatch(patchProfile({ cat: !profile?.cat }));
+  }, [dispatch, profile?.cat]);
+
   const handleBotToggle = useCallback(() => {
     void dispatch(patchProfile({ bot: !profile?.bot }));
   }, [dispatch, profile?.bot]);
@@ -346,6 +350,23 @@ export const AccountEdit: FC = () => {
         />
 
         <AccountEditSection title={messages.advancedSettingsTitle}>
+          <ToggleField
+            checked={profile.cat}
+            onChange={handleCatToggle}
+            disabled={isPending}
+            label={
+              <FormattedMessage
+                id='account_edit.advanced_settings.cat_label'
+                defaultMessage='I am a cat'
+              />
+            }
+            hint={
+              <FormattedMessage
+                id='account_edit.advanced_settings.cat_hint'
+                defaultMessage='Display your posts in cat speech'
+              />
+            }
+          />
           <ToggleField
             checked={profile.bot}
             onChange={handleBotToggle}

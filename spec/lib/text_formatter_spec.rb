@@ -3,6 +3,21 @@
 require 'rails_helper'
 
 RSpec.describe TextFormatter do
+  describe 'Cat speech' do
+    it 'converts plain text and preserves link entities and escaping' do
+      text = 'な <ナ>& ﾅ https://example.com/な xmpp:alice@example.com?な #な @alice@みんな.example 나'
+      html = described_class.new(text, cat_speech: true, preloaded_accounts: []).to_s
+
+      expect(html).to include('&lt;ニャ&gt;&amp;', 'href="https://example.com/な"', 'href="xmpp:alice@example.com?な"')
+      expect(Nokogiri::HTML.fragment(html).text).to eq 'にゃ <ニャ>& ﾆｬ https://example.com/な xmpp:alice@example.com?な #な @alice@みんな.example 냐'
+    end
+
+    it 'preserves all Hangul final consonants' do
+      text = ('나'..'낳').to_a.join
+      expect(described_class.new(text, cat_speech: true).to_s).to eq "<p>#{('냐'..'냫').to_a.join}</p>"
+    end
+  end
+
   describe '#to_s' do
     subject { described_class.new(text, preloaded_accounts: preloaded_accounts).to_s }
 

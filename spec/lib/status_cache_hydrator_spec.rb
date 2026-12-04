@@ -9,6 +9,36 @@ RSpec.describe StatusCacheHydrator do
   describe '#hydrate' do
     let(:compare_to_hash) { InlineRenderer.render(status, account, :status) }
 
+    context 'when the Cat setting has changed since the cache was written' do
+      let(:author) { Fabricate(:account) }
+      let(:original) { Fabricate(:status, account: author, text: 'な 낳') }
+      let(:boost) { Fabricate(:status, reblog: original) }
+      let(:quote) { Fabricate(:status) }
+
+      before do
+        Fabricate(:quote, status: quote, quoted_status: original, state: :accepted)
+        [original, boost, quote].each do |post|
+          Rails.cache.write("fan-out/#{post.id}", InlineRenderer.render(post, nil, :status))
+        end
+        author.update!(cat: true)
+      end
+
+      it 'refreshes the author and the body for a post, boost, and quote' do
+        expected = { content: '<p>にゃ 냫</p>', account: a_hash_including(cat: true) }
+
+        expect(described_class.new(original).hydrate(account)).to include(expected)
+        expect(described_class.new(boost).hydrate(account)[:reblog]).to include(expected)
+        expect(described_class.new(quote).hydrate(account).dig(:quote, :quoted_status)).to include(expected)
+      end
+
+      it 'restores the original text when a cached Cat author disables the feature' do
+        Rails.cache.write("fan-out/#{original.id}", InlineRenderer.render(original.reload, nil, :status))
+        author.update!(cat: false)
+
+        expect(described_class.new(original).hydrate(account)).to include(content: '<p>な 낳</p>', account: a_hash_including(cat: false))
+      end
+    end
+
     shared_examples 'shared behavior' do
       context 'when handling a new status' do
         let(:poll) { Fabricate(:poll) }

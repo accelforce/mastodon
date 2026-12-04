@@ -100,6 +100,23 @@ RSpec.describe 'credentials API' do
     end
   end
 
+  it 'changes Cat status, keeps it on unrelated updates, and queues federation' do
+    expect(user.account).to_not be_cat
+
+    patch '/api/v1/accounts/update_credentials', headers: headers, params: { cat: true }
+    expect(response).to have_http_status(200)
+    expect(response.parsed_body).to include('cat' => true)
+    expect(user.account.reload).to be_cat
+    expect(ActivityPub::UpdateDistributionWorker).to have_enqueued_sidekiq_job(user.account.id)
+
+    patch '/api/v1/accounts/update_credentials', headers: headers, params: { display_name: 'Alice' }
+    expect(response.parsed_body).to include('cat' => true)
+
+    patch '/api/v1/accounts/update_credentials', headers: headers, params: { cat: false }
+    expect(response.parsed_body).to include('cat' => false)
+    expect(user.account.reload).to_not be_cat
+  end
+
   describe 'PATCH /api/v1/accounts/update_credentials' do
     subject do
       patch '/api/v1/accounts/update_credentials', headers: headers, params: params

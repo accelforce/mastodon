@@ -9,7 +9,7 @@ class ActivityPub::ActorSerializer < ActivityPub::Serializer
   context_extensions :manually_approves_followers, :featured, :also_known_as,
                      :moved_to, :property_value, :discoverable, :suspended,
                      :memorial, :indexable, :attribution_domains, :profile_settings,
-                     :interaction_policies, :actor_featured_collections
+                     :interaction_policies, :actor_featured_collections, :is_cat
 
   attributes :id, :webfinger, :type, :following, :followers,
              :inbox, :outbox, :featured, :featured_tags,
@@ -20,6 +20,7 @@ class ActivityPub::ActorSerializer < ActivityPub::Serializer
 
   attribute :show_media_replies, key: :show_replies_in_media
 
+  attribute :cat, key: :is_cat
   attribute :interaction_policy
   attribute :featured_collections
 

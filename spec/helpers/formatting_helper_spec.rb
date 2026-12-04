@@ -8,6 +8,16 @@ RSpec.describe FormattingHelper do
   describe '#rss_status_content_format' do
     subject { helper.rss_status_content_format(status) }
 
+    context 'with a Cat author' do
+      let(:status) { Fabricate(:status, account: Fabricate(:account, cat: true), text: 'な', spoiler_text: 'な', poll: Fabricate.build(:poll, options: %w(な 나))) }
+
+      it 'converts only the body' do
+        expect(parsed_result.css('p')[1].text).to eq 'にゃ'
+        expect(parsed_result.css('p').first.text).to include 'な'
+        expect(parsed_result.css('radio').map(&:text)).to eq %w(な 나)
+      end
+    end
+
     context 'with a simple status' do
       let(:status) { Fabricate.build :status, text: 'Hello world' }
 

@@ -19,6 +19,27 @@ RSpec.describe REST::StatusSerializer do
   let(:bob)   { Fabricate(:account, username: 'bob', domain: 'other.com') }
   let(:status) { Fabricate(:status, account: alice) }
 
+  context 'with a Cat author' do
+    let(:alice) { Fabricate(:account, cat: true) }
+    let(:status) { Fabricate(:status, account: alice, text: 'な 나', spoiler_text: 'な', language: 'en', poll: Fabricate.build(:poll, options: %w(な 나))) }
+
+    it 'presents the body in Cat speech and leaves authored fields intact' do
+      expect(subject).to include('content' => '<p>にゃ 냐</p>', 'spoiler_text' => 'な', 'account' => a_hash_including('cat' => true))
+      expect(subject.dig('poll', 'options').pluck('title')).to eq %w(な 나)
+      expect(serialized_record_json(status, REST::StatusSourceSerializer)).to include('text' => 'な 나')
+      expect(status.reload.text).to eq 'な 나'
+    end
+
+    context 'with a remote author' do
+      let(:alice) { Fabricate(:account, cat: true, domain: 'remote.example') }
+      let(:status) { Fabricate(:status, account: alice, text: '<p>な 나</p>') }
+
+      it 'retains the received body' do
+        expect(subject).to include('content' => '<p>な 나</p>', 'account' => a_hash_including('cat' => true))
+      end
+    end
+  end
+
   context 'with a local status' do
     context 'with a quote and a CW but no contents' do
       let(:quoted_status) { Fabricate(:status, account: alice) }

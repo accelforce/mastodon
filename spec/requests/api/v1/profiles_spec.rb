@@ -38,6 +38,7 @@ RSpec.describe 'Profile API' do
           'header_static' => %r{https://.*},
           'header_description' => '',
           'hide_collections' => anything,
+          'cat' => false,
           'bot' => account.bot,
           'locked' => account.locked,
           'discoverable' => account.discoverable,
@@ -54,6 +55,23 @@ RSpec.describe 'Profile API' do
           'featured_tags' => []
         )
     end
+  end
+
+  it 'changes Cat status, keeps it on unrelated updates, and queues federation' do
+    expect(account).to_not be_cat
+
+    patch '/api/v1/profile', headers: headers, params: { cat: true }
+    expect(response).to have_http_status(200)
+    expect(response.parsed_body).to include('cat' => true)
+    expect(account.reload).to be_cat
+    expect(ActivityPub::UpdateDistributionWorker).to have_enqueued_sidekiq_job(account.id)
+
+    patch '/api/v1/profile', headers: headers, params: { display_name: 'Alice' }
+    expect(response.parsed_body).to include('cat' => true)
+
+    patch '/api/v1/profile', headers: headers, params: { cat: false }
+    expect(response.parsed_body).to include('cat' => false)
+    expect(account.reload).to_not be_cat
   end
 
   describe 'PATCH /api/v1/profile' do
