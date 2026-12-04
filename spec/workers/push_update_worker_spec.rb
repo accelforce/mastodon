@@ -31,7 +31,7 @@ RSpec.describe PushUpdateWorker do
               event: 'update',
               payload: include(
                 created_at: status.created_at.iso8601(3),
-                content: eq('<p>Test Post</p>')
+                content: match(%r{<p>Test Post .*nitiasa.*</p>})
               )
             )
           )

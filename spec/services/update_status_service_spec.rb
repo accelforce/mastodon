@@ -212,7 +212,7 @@ RSpec.describe UpdateStatusService do
     it 'changes tags' do
       subject.call(status, status.account_id, text: 'Hello #bar')
 
-      expect(status.tags.pluck(:name)).to eq %w(bar)
+      expect(status.tags.pluck(:name)).to contain_exactly('bar', 'nitiasa')
     end
   end
 

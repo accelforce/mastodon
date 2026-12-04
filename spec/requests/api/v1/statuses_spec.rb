@@ -9,6 +9,30 @@ RSpec.describe '/api/v1/statuses' do
     let(:client_app) { Fabricate(:application, name: 'Test app', website: 'http://testapp.com') }
     let(:token) { Fabricate(:accessible_access_token, resource_owner_id: user.id, application: client_app, scopes: scopes) }
 
+    context 'when creating a public status with no explicit community tag' do
+      let(:scopes) { 'read:statuses write:statuses' }
+
+      it 'adds the formatted tag and association without using the input allowance', :aggregate_failures do
+        text = 'a' * StatusLengthValidator::MAX_CHARS
+        post '/api/v1/statuses', headers: headers, params: { status: text, visibility: 'public' }
+
+        expect(response).to have_http_status(200)
+        expect(Nokogiri::HTML.fragment(response.parsed_body[:content]).text).to eq "#{text} #nitiasa"
+        expect(response.parsed_body[:tags]).to contain_exactly(a_hash_including(name: 'nitiasa'))
+        id = response.parsed_body[:id]
+        expect(Status.find(id).text).to eq text
+
+        get "/api/v1/statuses/#{id}/source", headers: headers
+        expect(response.parsed_body[:text]).to eq text
+      end
+
+      it 'rejects an empty post' do
+        post '/api/v1/statuses', headers: headers, params: { status: '', visibility: 'public' }
+
+        expect(response).to have_http_status(422)
+      end
+    end
+
     describe 'GET /api/v1/statuses?id[]=:id' do
       let(:status) { Fabricate(:status) }
       let(:other_status) { Fabricate(:status) }

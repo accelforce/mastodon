@@ -36,6 +36,48 @@ RSpec.describe 'Channel Subscriptions', :inline_jobs, :streaming do
   context 'when the access token has read scope' do
     let(:scopes) { 'read' }
 
+    it 'delivers and unsubscribes each of the shared-channel subscriptions independently', :aggregate_failures do
+      streaming_client.authenticate(access_token.token)
+      streaming_client.connect
+      streaming_client.subscribe('public:local')
+      streaming_client.subscribe('public:local:media')
+      streaming_client.subscribe('hashtag', tag: 'nitiasa')
+
+      PostStatusService.new.call(bob_account, text: 'Opted out #notag')
+      media = Fabricate(:media_attachment, account: bob_account)
+      status = PostStatusService.new.call(bob_account, text: 'With media', media_ids: [media.id.to_s])
+      initial_messages = Array.new(3) { streaming_client.wait_for_message }
+
+      expect(initial_messages.pluck(:stream)).to contain_exactly(['public:local'], ['public:local:media'], ['hashtag', 'nitiasa'])
+      expect(initial_messages.pluck(:payload).pluck(:id)).to all(eq(status.id.to_s))
+
+      streaming_client.send(JSON.generate(type: 'unsubscribe', stream: 'public:local'))
+      remote = Fabricate(:account, domain: 'remote.example')
+      tagged_status = Fabricate(:status, account: remote, tags: status.tags, media_attachments: [Fabricate(:media_attachment, account: remote)])
+      FanOutOnWriteService.new.call(tagged_status)
+      remaining_messages = Array.new(2) { streaming_client.wait_for_message }
+
+      expect(remaining_messages.pluck(:stream)).to contain_exactly(['public:local:media'], ['hashtag', 'nitiasa'])
+      expect(remaining_messages.pluck(:payload).pluck(:id)).to all(eq(tagged_status.id.to_s))
+
+      without_media = PostStatusService.new.call(bob_account, text: 'Without media')
+      expect(streaming_client.wait_for_message).to include(stream: ['hashtag', 'nitiasa'], payload: include(id: without_media.id.to_s))
+    end
+
+    it 'does not emit a community removal when an already delivered post opts out' do
+      streaming_client.authenticate(access_token.token)
+      streaming_client.connect
+      streaming_client.subscribe('public:local')
+
+      status = PostStatusService.new.call(bob_account, text: 'Initially in the community')
+      expect(streaming_client.wait_for_message).to include(event: 'update', payload: include(id: status.id.to_s))
+
+      UpdateStatusService.new.call(status, bob_account.id, text: 'Now outside #notag')
+      next_status = PostStatusService.new.call(bob_account, text: 'Still in the community')
+
+      expect(streaming_client.wait_for_message).to include(event: 'update', payload: include(id: next_status.id.to_s))
+    end
+
     it 'can subscribing to the public:local channel' do
       streaming_client.authenticate(access_token.token)
 

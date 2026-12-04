@@ -6,11 +6,11 @@ RSpec.describe ProcessHashtagsService do
   describe '#call' do
     let(:status) { Fabricate(:status, visibility: :public, text: 'With tags #one #two') }
 
-    it 'applies the tags from the status text' do
+    it 'applies the explicit tags and the default community tag' do
       expect { subject.call(status) }
-        .to change(Tag, :count).by(2)
+        .to change(Tag, :count).by(3)
       expect(status.reload.tags.map(&:name))
-        .to contain_exactly('one', 'two')
+        .to contain_exactly('one', 'two', 'nitiasa')
     end
   end
 end

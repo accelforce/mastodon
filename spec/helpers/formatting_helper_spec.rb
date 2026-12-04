@@ -13,7 +13,7 @@ RSpec.describe FormattingHelper do
 
       it 'renders the formatted elements' do
         expect(parsed_result.css('p').first.text)
-          .to eq('Hello world')
+          .to eq('Hello world #nitiasa')
       end
     end
 
@@ -28,7 +28,7 @@ RSpec.describe FormattingHelper do
         expect(spoiler_node.text)
           .to include('This is a spoiler<>')
         expect(content_node.text)
-          .to eq('Hello  <>')
+          .to eq('Hello  <> #nitiasa')
         expect(content_node.css('img').first.to_h.symbolize_keys)
           .to include(
             rel: 'emoji',

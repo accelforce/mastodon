@@ -67,8 +67,8 @@ RSpec.describe BackupService do
       expect(json['type']).to eq 'OrderedCollection'
       expect(json['totalItems']).to eq 2
       expect(json['orderedItems'][0]['@context']).to be_nil
-      expect(json['orderedItems'][0]).to include_create_item(status)
-      expect(json['orderedItems'][1]).to include_create_item(private_status)
+      expect(json['orderedItems'][0]).to include_create_item(status, %r{<p>Hello .*nitiasa.*</p>})
+      expect(json['orderedItems'][1]).to include_create_item(private_status, '<p>secret</p>')
     end
   end
 
@@ -104,12 +104,12 @@ RSpec.describe BackupService do
     JSON.parse(export_json_raw(type))
   end
 
-  def include_create_item(status)
+  def include_create_item(status, content)
     include({
       'type' => 'Create',
       'object' => include({
         'id' => ActivityPub::TagManager.instance.uri_for(status),
-        'content' => "<p>#{status.text}</p>",
+        'content' => match(content),
       }),
     })
   end

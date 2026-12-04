@@ -18,12 +18,16 @@ RSpec.describe SEO::SocialMediaPostingSerializer do
           'url' => ActivityPub::TagManager.instance.url_for(record),
           'date_published' => record.created_at.iso8601,
           'date_modified' => nil,
-          'text' => '<p>Hello world</p>',
           'author' => include(
             'type' => 'Person',
             'name' => record.account.username
           )
         )
+
+      fragment = Nokogiri::HTML.fragment(subject.fetch('text'))
+      expect(fragment.text).to eq 'Hello world #nitiasa'
+      expect(fragment.css('a[rel="tag"]').map { |link| [link.text, link['href']] })
+        .to eq [['#nitiasa', tag_url('nitiasa')]]
     end
 
     context 'when the status has been edited' do
