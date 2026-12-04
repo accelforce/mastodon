@@ -10,6 +10,8 @@ class PushUpdateWorker
     @timeline_id = timeline_id || "timeline:#{account_id}"
     @options     = options.symbolize_keys
 
+    return if @status.unleakable_visibility? && !Status.visible_unleakable_to(account_id).exists?(@status.id)
+
     render_payload!
     publish!
   rescue ActiveRecord::RecordNotFound

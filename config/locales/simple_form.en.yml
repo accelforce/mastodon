@@ -62,6 +62,7 @@ en:
         setting_always_send_emails: Normally e-mail notifications won't be sent when you are actively using Mastodon
         setting_boost_modal: When enabled, boosting will first open a confirmation dialog in which you can change the visibility of your boost.
         setting_default_quote_policy_private: Followers-only posts authored on Mastodon can't be quoted by others.
+        setting_default_quote_policy_unleakable: Only you can quote your followees-only posts.
         setting_default_quote_policy_unlisted: When people quote you, their post will also be hidden from trending timelines.
         setting_default_sensitive: Sensitive media is hidden by default and can be revealed with a click
         setting_display_media_default: Warn before showing media marked as sensitive

@@ -28,6 +28,9 @@ class Web::PushNotificationWorker
     # in the meantime, so we have to double-check before proceeding
     return unless @notification.activity.present? && @subscription.pushable?(@notification)
 
+    status = @notification.target_status
+    return if status&.unleakable_visibility? && !StatusPolicy.new(@notification.account, status).show?
+
     if web_push_request.legacy
       perform_legacy_request
     else

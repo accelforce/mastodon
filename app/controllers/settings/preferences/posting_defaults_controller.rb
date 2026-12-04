@@ -7,6 +7,8 @@ class Settings::Preferences::PostingDefaultsController < Settings::Preferences::
     case current_user.setting_default_privacy
     when 'public', 'unlisted'
       'public'
+    when 'unleakable'
+      'unleakable'
     else
       'private'
     end
@@ -32,7 +34,7 @@ class Settings::Preferences::PostingDefaultsController < Settings::Preferences::
         params[:settings_attributes][:default_privacy] = default_privacy
       end
 
-      params[:settings_attributes][:default_quote_policy] = 'nobody' if params[:settings_attributes][:default_privacy] == 'private'
+      params[:settings_attributes][:default_quote_policy] = 'nobody' if %w(private unleakable).include?(params[:settings_attributes][:default_privacy])
     end
   end
 end

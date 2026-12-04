@@ -59,6 +59,15 @@ RSpec.describe NotificationMailer do
     let(:notification) { Notification.create!(account: receiver.account, activity: quote) }
     let(:mail) { prepared_mailer_for(own_status.account).quote }
 
+    it 'does not deliver the body of a followees-only quote after access is revoked' do
+      foreign_status.update!(visibility: :unleakable)
+      sender.follow!(receiver.account)
+      notification
+      sender.unfollow!(receiver.account)
+
+      expect(capture_emails { mail.deliver_now }).to be_empty
+    end
+
     it_behaves_like 'localized subject', 'notification_mailer.quote.subject', name: 'bob'
 
     it 'renders the email' do

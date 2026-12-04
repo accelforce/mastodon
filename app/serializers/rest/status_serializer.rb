@@ -93,6 +93,8 @@ class REST::StatusSerializer < ActiveModel::Serializer
   end
 
   def reblogs_count
+    return 0 if object.unleakable_visibility?
+
     object.untrusted_reblogs_count || relationships&.attributes_map&.dig(object.id, :reblogs_count) || object.reblogs_count
   end
 

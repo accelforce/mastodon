@@ -3,7 +3,7 @@
 class HomeFeed < Feed
   def initialize(account, options = {})
     @account = account
-    super(:home, account.id, options)
+    super(:home, account.id, options, recipient_id: account.id)
   end
 
   def async_refresh

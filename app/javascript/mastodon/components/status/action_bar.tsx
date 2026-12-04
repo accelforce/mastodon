@@ -125,7 +125,9 @@ export const StatusActionBar: React.FC<StatusActionBarProps> = ({
       </Button>
 
       <StatusReblogButton statusId={statusId}>
-        {withCounters && <AnimatedNumber value={status.reblogs_count} />}
+        {withCounters && status.visibility !== 'unleakable' && (
+          <AnimatedNumber value={status.reblogs_count} />
+        )}
       </StatusReblogButton>
 
       <ToggleButton

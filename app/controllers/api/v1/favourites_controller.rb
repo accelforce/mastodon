@@ -21,10 +21,12 @@ class Api::V1::FavouritesController < Api::BaseController
   end
 
   def results
-    @results ||= account_favourites.joins(:status).eager_load(:status).to_a_paginated_by_id(
-      limit_param(DEFAULT_STATUSES_LIMIT),
-      params_slice(:max_id, :since_id, :min_id)
-    )
+    @results ||= account_favourites.joins(:status).eager_load(:status)
+      .merge(Status.without_inaccessible_unleakable(current_account.id))
+      .to_a_paginated_by_id(
+        limit_param(DEFAULT_STATUSES_LIMIT),
+        params_slice(:max_id, :since_id, :min_id)
+      )
   end
 
   def account_favourites

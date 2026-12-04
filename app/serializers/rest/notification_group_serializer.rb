@@ -27,7 +27,10 @@ class REST::NotificationGroupSerializer < ActiveModel::Serializer
   end
 
   def status_id
-    object.target_status&.id&.to_s
+    status = object.target_status
+    return if status&.unleakable_visibility? && !StatusPolicy.new(current_user&.account, status).show?
+
+    status&.id&.to_s
   end
 
   def status_type?

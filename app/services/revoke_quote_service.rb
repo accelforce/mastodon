@@ -24,7 +24,7 @@ class RevokeQuoteService < BaseService
     # It is possible the quoted status has been soft-deleted.
     # In this case, `signed_activity_json` would fail, but we can just ignore
     # that, as we have already federated deletion.
-    return if @quote.quoted_status.nil?
+    return if @quote.quoted_status.nil? || @quote.quoted_status.unleakable_visibility? || @quote.status&.unleakable_visibility?
 
     ActivityPub::DeliveryWorker.push_bulk(inboxes, limit: 1_000) do |inbox_url|
       [signed_activity_json, @account.id, inbox_url]

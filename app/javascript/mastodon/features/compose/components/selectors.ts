@@ -25,7 +25,7 @@ export const selectComposeQuotePolicy = createAppSelector(
     selectComposePrivacy,
   ],
   (quotePolicy, defaultQuotePolicy, privacy) => {
-    if (privacy === 'private' || privacy === 'direct') {
+    if (['private', 'unleakable', 'direct'].includes(privacy)) {
       return 'nobody';
     }
     return quotePolicy ?? defaultQuotePolicy;

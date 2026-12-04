@@ -3,10 +3,11 @@
 class Feed
   include Redisable
 
-  def initialize(type, id, options = {})
+  def initialize(type, id, options = {}, recipient_id: nil)
     @type = type
     @id = id
     @options = options
+    @recipient_id = recipient_id
   end
 
   def get(limit, max_id = nil, since_id = nil, min_id = nil)
@@ -21,16 +22,16 @@ class Feed
   protected
 
   def from_redis(limit, max_id, since_id, min_id)
-    scope = Status.all
+    scope = @recipient_id ? Status.without_inaccessible_unleakable(@recipient_id) : Status.all
 
     # Apply specified filters
-    scope.merge!(Status.where.not(visibility: :direct)) if @options[:exclude_direct]
+    scope = scope.where.not(visibility: :direct) if @options[:exclude_direct]
     scope.merge!(Status.where(reblog_of_id: nil)) if @options[:exclude_reblogs]
     scope.merge!(Status.where.missing(:quote)) if @options[:exclude_quotes]
     scope.merge!(Status.where(in_reply_to_id: nil).or(Status.where(in_reply_to_id: @id))) if @options[:exclude_replies] # TODO: beware
 
     # If we have no filter, rely on Redis to apply the limit, otherwise we will have to do a posteriori filtering
-    filters_present = @options[:exclude_direct] || @options[:exclude_reblogs] || @options[:exclude_quotes] || @options[:exclude_replies]
+    filters_present = @recipient_id.present? || @options[:exclude_direct] || @options[:exclude_reblogs] || @options[:exclude_quotes] || @options[:exclude_replies]
     limit_clause = [0, limit] unless filters_present
 
     max_id = '+inf' if max_id.blank?

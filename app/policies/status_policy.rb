@@ -6,6 +6,8 @@ class StatusPolicy < ApplicationPolicy
 
     if requires_mention?
       owned? || mention_exists?
+    elsif record.unleakable_visibility?
+      current_account.present? && current_account.local? && (owned? || current_account.followed_by?(author) || mention_exists?)
     elsif private?
       owned? || following_author? || mention_exists?
     else
@@ -18,7 +20,7 @@ class StatusPolicy < ApplicationPolicy
   end
 
   def reblog?
-    !requires_mention? && (!private? || owned?) && show? && !blocking_author?
+    !requires_mention? && !record.unleakable_visibility? && (!private? || owned?) && show? && !blocking_author?
   end
 
   def favourite?

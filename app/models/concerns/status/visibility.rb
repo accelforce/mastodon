@@ -5,12 +5,22 @@ module Status::Visibility
 
   included do
     enum :visibility,
-         { public: 0, unlisted: 1, private: 2, direct: 3, limited: 4 },
+         { public: 0, unlisted: 1, private: 2, unleakable: 3, direct: 4, limited: 5 },
          suffix: :visibility,
          validate: true
 
     scope :distributable_visibility, -> { where(visibility: %i(public unlisted)) }
-    scope :list_eligible_visibility, -> { where(visibility: %i(public unlisted private)) }
+    scope :list_eligible_visibility, -> { where(visibility: %i(public unlisted private unleakable)) }
+    scope :counted_visibility, -> { where.not(visibility: %i(direct unleakable)) }
+    scope :visible_unleakable_to, lambda { |account_id|
+      unleakable_visibility.where(account_id: account_id)
+        .or(unleakable_visibility.where(account_id: Follow.where(target_account_id: account_id).select(:account_id)))
+        .or(unleakable_visibility.where(id: Mention.where(account_id: account_id).select(:status_id)))
+    }
+    scope :without_inaccessible_unleakable, lambda { |account_id|
+      ordinary = where.not(visibility: :unleakable)
+      account_id ? ordinary.or(visible_unleakable_to(account_id)) : ordinary
+    }
     scope :not_direct_visibility, -> { where.not(visibility: :direct) }
 
     validates :visibility, exclusion: { in: %w(direct limited) }, if: :reblog?

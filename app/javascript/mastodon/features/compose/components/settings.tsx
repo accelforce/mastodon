@@ -45,7 +45,7 @@ const ComposeSettingsInnerMenu: React.FC = () => {
   // Quote policy
   const quotePolicy = useAppSelector(selectComposeQuotePolicy);
   const privacy = useAppSelector(selectComposePrivacy);
-  const disablePublicQuotes = privacy === 'private';
+  const disablePublicQuotes = privacy === 'private' || privacy === 'unleakable';
 
   const dispatch = useAppDispatch();
   const onQuotePolicyChange = useCallback(
@@ -109,8 +109,8 @@ const ComposeSettingsInnerMenu: React.FC = () => {
         description={
           disablePublicQuotes && (
             <FormattedMessage
-              id='compose.visibility.quote_policy.only_me_hint'
-              defaultMessage="When your post's visibility is set to Followers, it can only be quoted by you."
+              id='compose.visibility.quote_policy.restricted_hint'
+              defaultMessage='Only you can quote a post limited to followers or followees.'
             />
           )
         }

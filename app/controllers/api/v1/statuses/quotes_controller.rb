@@ -19,7 +19,11 @@ class Api::V1::Statuses::QuotesController < Api::V1::Statuses::BaseController
 
     RevokeQuoteService.new.call(@quote)
 
-    render json: @quote.status, serializer: REST::StatusSerializer
+    if @quote.status.unleakable_visibility? && !StatusPolicy.new(current_account, @quote.status).show?
+      head 204
+    else
+      render json: @quote.status, serializer: REST::StatusSerializer
+    end
   end
 
   private
@@ -29,7 +33,7 @@ class Api::V1::Statuses::QuotesController < Api::V1::Statuses::BaseController
   end
 
   def set_statuses
-    scope = default_statuses
+    scope = default_statuses.without_inaccessible_unleakable(current_account&.id)
     scope = scope.not_excluded_by_account(current_account) unless current_account.nil?
     @statuses = scope.merge(paginated_quotes).to_a
 

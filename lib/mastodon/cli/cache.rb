@@ -52,7 +52,7 @@ module Mastodon::CLI
       account.account_stat.tap do |account_stat|
         account_stat.following_count = account.active_relationships.count
         account_stat.followers_count = account.passive_relationships.count
-        account_stat.statuses_count  = account.statuses.not_direct_visibility.count
+        account_stat.statuses_count  = account.statuses.counted_visibility.count
 
         account_stat.save if account_stat.changed?
       end
@@ -60,8 +60,8 @@ module Mastodon::CLI
 
     def recount_status_stats(status)
       status.status_stat.tap do |status_stat|
-        status_stat.replies_count    = status.replies.not_direct_visibility.count
-        status_stat.reblogs_count    = status.reblogs.count
+        status_stat.replies_count    = status.replies.counted_visibility.count
+        status_stat.reblogs_count    = status.reblogs.counted_visibility.count
         status_stat.favourites_count = status.favourites.count
         status_stat.quotes_count     = status.quotes.accepted.count
 

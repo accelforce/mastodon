@@ -32,7 +32,7 @@ class ReblogService < BaseService
     DistributionWorker.perform_async(reblog.id)
     ActivityPub::DistributionWorker.perform_async(reblog.id)
 
-    create_notification(reblog)
+    create_notification(reblog) unless reblog.unleakable_visibility?
     increment_statistics
 
     reblog

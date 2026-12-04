@@ -20,7 +20,7 @@ import {
 import classes from '../styles.module.scss';
 
 import { languageName, useLanguageGuess } from './hooks';
-import { selectComposeAttachments } from './selectors';
+import { selectComposeAttachments, selectComposePrivacy } from './selectors';
 
 const selectComposeAttachmentsWithoutAlt = createAppSelector(
   [
@@ -54,6 +54,7 @@ export const ComposeHints = (props: React.ComponentPropsWithRef<'div'>) => {
   const { count, missingAlt } = useAppSelector(
     selectComposeAttachmentsWithoutAlt,
   );
+  const privacy = useAppSelector(selectComposePrivacy);
   const replyFollowersHandle = useAppSelector(selectIsFollowersReply);
 
   const lang = useAppSelector(
@@ -85,6 +86,18 @@ export const ComposeHints = (props: React.ComponentPropsWithRef<'div'>) => {
           defaultMessage='Post exceeds character maximum'
         />
       </ComposerError>,
+    );
+  }
+
+  if (privacy === 'unleakable') {
+    messages.push(
+      defaultWrapper(
+        <FormattedMessage
+          id='compose.hints.unleakable'
+          defaultMessage='This post is visible only to people you follow and people mentioned in it. It cannot be boosted or sent to other servers.'
+        />,
+        'unleakable',
+      ),
     );
   }
 

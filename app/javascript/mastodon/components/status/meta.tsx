@@ -28,6 +28,7 @@ import { Menu, MenuItem, MenuList, MenuTrigger } from '../menu';
 import { RelativeTimestamp } from '../relative_timestamp';
 import { Skeleton } from '../skeleton';
 import { Tooltip } from '../tooltip';
+import { VisibilityIcon } from '../visibility_icon';
 
 import classes from './meta.module.scss';
 import { statusLink } from './utils';
@@ -91,18 +92,20 @@ export const StatusMeta: React.FC<{
             />
           </Link>
         </li>
-        <li>
-          <Link to={`${baseStatusLink}/reblogs`}>
-            <FormattedMessage
-              id='status.reblogs_count'
-              defaultMessage='{count, plural, one {{counter} boost} other {{counter} boosts}}'
-              values={{
-                count: status.reblogs_count,
-                counter: <AnimatedNumber value={status.reblogs_count} />,
-              }}
-            />
-          </Link>
-        </li>
+        {status.visibility !== 'unleakable' && (
+          <li>
+            <Link to={`${baseStatusLink}/reblogs`}>
+              <FormattedMessage
+                id='status.reblogs_count'
+                defaultMessage='{count, plural, one {{counter} boost} other {{counter} boosts}}'
+                values={{
+                  count: status.reblogs_count,
+                  counter: <AnimatedNumber value={status.reblogs_count} />,
+                }}
+              />
+            </Link>
+          </li>
+        )}
         <li>
           <Link to={`${baseStatusLink}/favourites`}>
             <FormattedMessage
@@ -266,6 +269,16 @@ function statusVisibilityText(visibility: StatusVisibility) {
           id='privacy.private.short'
           defaultMessage='Followers'
         />
+      );
+    case 'unleakable':
+      return (
+        <>
+          <VisibilityIcon visibility={visibility} />{' '}
+          <FormattedMessage
+            id='privacy.unleakable.short'
+            defaultMessage='Followees only'
+          />
+        </>
       );
     case 'direct':
       return (

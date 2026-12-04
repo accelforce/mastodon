@@ -37,7 +37,7 @@ class AccountStatusesFilter
     if anonymous?
       account.statuses.distributable_visibility
     elsif author?
-      exclude_direct? ? account.statuses.where(visibility: %i(public unlisted private)) : account.statuses.all # NOTE: #merge! does not work without the #all
+      exclude_direct? ? account.statuses.list_eligible_visibility : account.statuses.all # NOTE: #merge! does not work without the #all
     elsif blocked?
       Status.none
     else
@@ -47,28 +47,18 @@ class AccountStatusesFilter
 
   def filtered_scope
     scope = account.statuses
+    visibilities = follower? ? %i(public unlisted private) : %i(public unlisted)
+    mentioned_statuses = Mention.where(account: current_account).select(:status_id)
+    mentioned = scope.where(id: mentioned_statuses)
+    mentioned = mentioned.private_visibility if exclude_direct?
 
-    if exclude_direct? && follower?
-      scope = scope.list_eligible_visibility
-    elsif exclude_direct?
-      scope = account.statuses.left_outer_joins(:mentions)
-      scope.merge!(scope.distributable_visibility.or(scope.where(visibility: :private).where(mentions: { account_id: current_account.id })).group(Status.arel_table[:id]))
-    else
-      scope = account.statuses.left_outer_joins(:mentions)
-      scope.merge!(visibility_scope(scope).or(scope.where(mentions: { account_id: current_account.id })).group(Status.arel_table[:id]))
-    end
+    scope = scope.where(visibility: visibilities)
+      .or(mentioned)
+      .or(scope.visible_unleakable_to(current_account.id))
 
     scope.merge!(filtered_reblogs_scope) if reblogs_may_occur?
 
     scope
-  end
-
-  def visibility_scope(scope)
-    if follower?
-      scope.list_eligible_visibility
-    else
-      scope.distributable_visibility
-    end
   end
 
   def filtered_reblogs_scope

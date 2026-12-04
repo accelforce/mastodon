@@ -26,6 +26,8 @@ module Status::InteractionPolicyConcern
     # Post author is always allowed to quote themselves
     return :automatic if account_id == other_account.id
 
+    return :denied if unleakable_visibility?
+
     automatic_policy = quote_interaction_policy.automatic
 
     return :automatic if automatic_policy.public?

@@ -6,7 +6,8 @@ class UnmergeWorker
 
   sidekiq_options queue: 'pull'
 
-  def perform(from_account_id, into_id, type = 'home')
+  def perform(from_account_id, into_id, type = 'home', options = {})
+    @options = options.symbolize_keys.slice(:only_unleakable)
     with_primary do
       @from_account = Account.find(from_account_id)
     end
@@ -28,8 +29,8 @@ class UnmergeWorker
       @into_account = Account.find(into_account_id)
     end
 
-    with_read_replica do
-      FeedManager.instance.unmerge_from_home(@from_account, @into_account)
+    with_primary do
+      FeedManager.instance.unmerge_from_home(@from_account, @into_account, **@options)
     end
   end
 
@@ -38,8 +39,8 @@ class UnmergeWorker
       @into_list = List.find(into_list_id)
     end
 
-    with_read_replica do
-      FeedManager.instance.unmerge_from_list(@from_account, @into_list)
+    with_primary do
+      FeedManager.instance.unmerge_from_list(@from_account, @into_list, **@options)
     end
   end
 end

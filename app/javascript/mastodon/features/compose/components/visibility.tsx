@@ -106,6 +106,15 @@ export const ComposeVisibilityButtonText: React.FC<{
     );
   }
 
+  if (privacy === 'unleakable') {
+    return (
+      <FormattedMessage
+        id='privacy.unleakable.short'
+        defaultMessage='Followees only'
+      />
+    );
+  }
+
   return '-';
 };
 
@@ -116,25 +125,35 @@ const ComposeVisibilityMenu: React.FC = () => {
   );
 
   const isReply = useAppSelector((state) => !!state.compose.get('in_reply_to'));
+  const requiresUnleakable = useAppSelector((state) =>
+    ['in_reply_to', 'quoted_status_id'].some(
+      (key) =>
+        state.statuses.getIn([
+          state.compose.get(key) as string,
+          'visibility',
+        ]) === 'unleakable',
+    ),
+  );
+  const isPublic = privacy === 'public' || privacy === 'unlisted';
 
   const dispatch = useAppDispatch();
   const handlePrivacyChange = useCallback(
     ({ value }: { value: string }) => {
-      if (value === 'private' && privacy !== 'private') {
+      if (value === 'private' || value === 'unleakable') {
         dispatch(changeComposeVisibility(value));
-      } else if (value === 'public' && privacy === 'private') {
+      } else if (value === 'public' && !isPublic) {
         dispatch(
           changeComposeVisibility(
             defaultPrivacy === 'unlisted' ? 'unlisted' : 'public',
           ),
         );
-      } else if (value === 'unlisted' && privacy !== 'private') {
+      } else if (value === 'unlisted' && isPublic) {
         dispatch(
           changeComposeVisibility(privacy === 'public' ? 'unlisted' : 'public'),
         );
       }
     },
-    [defaultPrivacy, dispatch, privacy],
+    [defaultPrivacy, dispatch, isPublic, privacy],
   );
 
   const handleSwitchToMessage: React.MouseEventHandler<HTMLButtonElement> =
@@ -155,7 +174,8 @@ const ComposeVisibilityMenu: React.FC = () => {
         <MenuItemRadio
           name='visibility'
           value='public'
-          checked={privacy === 'public' || privacy === 'unlisted'}
+          checked={isPublic}
+          disabled={requiresUnleakable}
           onChange={handlePrivacyChange}
           keepMenuOpenOnClick
         >
@@ -166,6 +186,7 @@ const ComposeVisibilityMenu: React.FC = () => {
           name='visibility'
           value='private'
           checked={privacy === 'private'}
+          disabled={requiresUnleakable}
           onChange={handlePrivacyChange}
           keepMenuOpenOnClick
         >
@@ -175,12 +196,31 @@ const ComposeVisibilityMenu: React.FC = () => {
           />
         </MenuItemRadio>
 
+        <MenuItemRadio
+          name='visibility'
+          value='unleakable'
+          checked={privacy === 'unleakable'}
+          onChange={handlePrivacyChange}
+          keepMenuOpenOnClick
+          description={
+            <FormattedMessage
+              id='privacy.unleakable.long'
+              defaultMessage='Only people you follow and people mentioned in the post'
+            />
+          }
+        >
+          <FormattedMessage
+            id='privacy.unleakable.short'
+            defaultMessage='Followees only'
+          />
+        </MenuItemRadio>
+
         <MenuItemDivider />
 
         <MenuItemCheckbox
           value='unlisted'
-          disabled={privacy === 'private'}
-          checked={privacy === 'unlisted' || privacy === 'private'}
+          disabled={!isPublic}
+          checked={privacy !== 'public'}
           onChange={handlePrivacyChange}
           keepMenuOpenOnClick
           description={

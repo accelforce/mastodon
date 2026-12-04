@@ -212,11 +212,11 @@ class FeedManager
   # @param [Account] from_account
   # @param [Account] into_account
   # @return [void]
-  def unmerge_from_home(from_account, into_account)
+  def unmerge_from_home(from_account, into_account, only_unleakable: false)
     timeline_key        = key(:home, into_account.id)
     timeline_status_ids = redis.zrange(timeline_key, 0, -1)
 
-    from_account.statuses.select(:id, :reblog_of_id).where(id: timeline_status_ids).reorder(nil).find_each do |status|
+    unmerge_scope(from_account, into_account.id, timeline_status_ids, only_unleakable).find_each do |status|
       remove_from_feed(:home, into_account.id, status, aggregate_reblogs: into_account.user&.aggregates_reblogs?)
     end
   end
@@ -232,12 +232,12 @@ class FeedManager
     changes = changed_setting_to(false, account, old_post_setting, old_reblog_setting)
     return if changes.blank?
 
-    statuses = account.statuses.select(:id, :reblog_of_id).where(id: timeline_status_ids).reorder(nil)
+    statuses = account.statuses.select(:id, :reblog_of_id, :visibility).where(id: timeline_status_ids).reorder(nil)
     case changes
     when [:post]
-      statuses = account.statuses.select(:id, :reblog_of_id).where(id: timeline_status_ids).where(reblog_of_id: nil).reorder(nil)
+      statuses = account.statuses.select(:id, :reblog_of_id, :visibility).where(id: timeline_status_ids).where(reblog_of_id: nil).reorder(nil)
     when [:reblog]
-      statuses = account.statuses.select(:id, :reblog_of_id).where(id: timeline_status_ids).where.not(reblog_of_id: nil).reorder(nil)
+      statuses = account.statuses.select(:id, :reblog_of_id, :visibility).where(id: timeline_status_ids).where.not(reblog_of_id: nil).reorder(nil)
     end
 
     statuses.each do |status|
@@ -249,11 +249,11 @@ class FeedManager
   # @param [Account] from_account
   # @param [List] list
   # @return [void]
-  def unmerge_from_list(from_account, list)
+  def unmerge_from_list(from_account, list, only_unleakable: false)
     timeline_key        = key(:list, list.id)
     timeline_status_ids = redis.zrange(timeline_key, 0, -1)
 
-    from_account.statuses.select(:id, :reblog_of_id).where(id: timeline_status_ids).reorder(nil).find_each do |status|
+    unmerge_scope(from_account, list.account_id, timeline_status_ids, only_unleakable).find_each do |status|
       remove_from_feed(:list, list.id, status, aggregate_reblogs: list.account.user&.aggregates_reblogs?)
     end
   end
@@ -274,7 +274,7 @@ class FeedManager
       .where.not(account: into_account.following)
       .tagged_with_none(TagFollow.where(account: into_account).pluck(:tag_id))
 
-    scope.select(:id, :reblog_of_id).reorder(nil).find_each do |status|
+    scope.select(:id, :reblog_of_id, :visibility).reorder(nil).find_each do |status|
       remove_from_feed(:home, into_account.id, status, aggregate_reblogs: into_account.user&.aggregates_reblogs?)
     end
   end
@@ -286,7 +286,7 @@ class FeedManager
   def clear_from_home(account, target_account)
     timeline_key        = key(:home, account.id)
     timeline_status_ids = redis.zrange(timeline_key, 0, -1)
-    statuses            = Status.where(id: timeline_status_ids).select(:id, :reblog_of_id, :account_id).to_a
+    statuses            = Status.where(id: timeline_status_ids).select(:id, :reblog_of_id, :account_id, :visibility).to_a
     reblogged_ids       = Status.where(id: statuses.filter_map(&:reblog_of_id), account: target_account).pluck(:id)
     with_mentions_ids   = Mention.active.where(status_id: statuses.flat_map { |s| [s.id, s.reblog_of_id] }.compact, account: target_account).pluck(:status_id)
 
@@ -306,7 +306,7 @@ class FeedManager
   def clear_from_list(list, target_account)
     timeline_key        = key(:list, list.id)
     timeline_status_ids = redis.zrange(timeline_key, 0, -1)
-    statuses            = Status.where(id: timeline_status_ids).select(:id, :reblog_of_id, :account_id).to_a
+    statuses            = Status.where(id: timeline_status_ids).select(:id, :reblog_of_id, :account_id, :visibility).to_a
     reblogged_ids       = Status.where(id: statuses.filter_map(&:reblog_of_id), account: target_account).pluck(:id)
     with_mentions_ids   = Mention.active.where(status_id: statuses.flat_map { |s| [s.id, s.reblog_of_id] }.compact, account: target_account).pluck(:status_id)
 
@@ -350,10 +350,8 @@ class FeedManager
         oldest_home_score = redis.zrange(timeline_key, 0, 0, with_scores: true).first.last.to_i
         last_status_score = Mastodon::Snowflake.id_at(target_account.last_status_at, with_random: false)
 
-        # If the feed is full and this account has not posted more recently
-        # than the last item on the feed, then we can skip the whole account
-        # because none of its statuses would stay on the feed anyway
-        next if last_status_score < oldest_home_score
+        # Followees-only posts do not update last_status_at.
+        next if last_status_score < oldest_home_score && !query.unleakable_visibility.exists?(id: oldest_home_score...)
 
         # No need to get older statuses
         query = query.where(id: oldest_home_score...)
@@ -391,10 +389,8 @@ class FeedManager
         oldest_home_score = redis.zrange(timeline_key, 0, 0, with_scores: true).first.last.to_i
         last_status_score = Mastodon::Snowflake.id_at(target_account.last_status_at, with_random: false)
 
-        # If the feed is full and this account has not posted more recently
-        # than the last item on the feed, then we can skip the whole account
-        # because none of its statuses would stay on the feed anyway
-        next if last_status_score < oldest_home_score
+        # Followees-only posts do not update last_status_at.
+        next if last_status_score < oldest_home_score && !query.unleakable_visibility.exists?(id: oldest_home_score...)
 
         # No need to get older statuses
         query = query.where(id: oldest_home_score...)
@@ -446,6 +442,13 @@ class FeedManager
   end
 
   private
+
+  def unmerge_scope(from_account, recipient_id, timeline_status_ids, only_unleakable)
+    scope = from_account.statuses.select(:id, :reblog_of_id, :visibility).where(id: timeline_status_ids).reorder(nil)
+    return scope unless only_unleakable
+
+    scope.unleakable_visibility.where.not(id: Status.visible_unleakable_to(recipient_id).select(:id))
+  end
 
   # Trim a feed to maximum size by removing older items
   # @param [Symbol] type
@@ -502,6 +505,7 @@ class FeedManager
   # @return [void|Symbol] nil, :skip_home, or :filter
   def filter_from_home(status, receiver_id, crutches, timeline_type = :home)
     return            if receiver_id == status.account_id
+    return :filter    if status.unleakable_visibility? && !crutches[:visible_unleakable][status.id]
     return :filter    if status.reply? && (status.in_reply_to_id.nil? || status.in_reply_to_account_id.nil?)
     return :skip_home if timeline_type != :list && crutches[:exclusive_list_users][status.account_id].present?
     return :filter    if crutches[:languages][status.account_id].present? && status.language.present? && !crutches[:languages][status.account_id].include?(status.language)
@@ -593,7 +597,7 @@ class FeedManager
     timeline_key = key(timeline_type, account_id)
     reblog_key   = key(timeline_type, account_id, 'reblogs')
 
-    if status.reblog? && (aggregate_reblogs.nil? || aggregate_reblogs)
+    if status.reblog? && !status.unleakable_visibility? && (aggregate_reblogs.nil? || aggregate_reblogs)
       # If the original status or a reblog of it is within
       # REBLOG_FALLOFF statuses from the top, do not re-insert it into
       # the feed
@@ -641,7 +645,7 @@ class FeedManager
     timeline_key = key(timeline_type, account_id)
     reblog_key   = key(timeline_type, account_id, 'reblogs')
 
-    if status.reblog? && (aggregate_reblogs.nil? || aggregate_reblogs)
+    if status.reblog? && !status.unleakable_visibility? && (aggregate_reblogs.nil? || aggregate_reblogs)
       # 1. If the reblogging status is not in the feed, stop.
       status_rank = redis.zrevrank(timeline_key, status.id)
       return false if status_rank.nil?
@@ -680,6 +684,8 @@ class FeedManager
   def build_crutches(receiver_id, statuses, list: nil)
     crutches = {}
 
+    unleakable_ids = statuses.select(&:unleakable_visibility?).map(&:id)
+    crutches[:visible_unleakable] = Status.visible_unleakable_to(receiver_id).where(id: unleakable_ids).pluck(:id).index_with(true)
     crutches[:active_mentions] = crutches_active_mentions(statuses)
 
     check_for_blocks = statuses.flat_map do |s|

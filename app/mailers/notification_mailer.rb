@@ -59,6 +59,7 @@ class NotificationMailer < ApplicationMailer
 
   def set_status
     @status = @notification.target_status || raise(ActiveRecord::RecordNotFound)
+    raise ActiveRecord::RecordNotFound if @status.unleakable_visibility? && !StatusPolicy.new(@me, @status).show?
   end
 
   def set_account

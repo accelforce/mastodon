@@ -439,11 +439,12 @@ const updateDefaultDiscoverableFromPrivacy = (
   );
   if (!checkbox) return;
 
-  if (privacySelect.value === 'private') {
+  const restricted = ['private', 'unleakable'].includes(privacySelect.value);
+  if (restricted) {
     checkbox.checked = false;
   }
 
-  setInputDisabled(checkbox, privacySelect.value === 'private');
+  setInputDisabled(checkbox, restricted);
 };
 
 on(
@@ -554,7 +555,7 @@ const updateDefaultQuotePrivacyFromSplitPrivacy = () => {
 
   setInputHint(select, privacy);
 
-  if (privacySelect.value === 'private') {
+  if (['private', 'unleakable'].includes(privacySelect.value)) {
     select.value = 'nobody';
     setInputDisabled(select, true);
   } else {

@@ -97,7 +97,7 @@ class ActivityPub::NoteSerializer < ActivityPub::Serializer
   delegate :edited?, to: :object
 
   def in_reply_to
-    return unless object.reply? && !object.thread.nil?
+    return unless object.reply? && object.thread.present? && !object.thread.unleakable_visibility?
 
     if object.thread.uri.nil? || object.thread.uri.start_with?('http')
       ActivityPub::TagManager.instance.uri_for(object.thread)
@@ -149,7 +149,7 @@ class ActivityPub::NoteSerializer < ActivityPub::Serializer
   end
 
   def in_reply_to_atom_uri
-    return unless object.reply? && !object.thread.nil?
+    return unless object.reply? && object.thread.present? && !object.thread.unleakable_visibility?
 
     OStatus::TagManager.instance.uri_for(object.thread)
   end
@@ -211,15 +211,15 @@ class ActivityPub::NoteSerializer < ActivityPub::Serializer
   end
 
   def quote?
-    object.quote&.present?
+    object.quote.present? && !object.quote.quoted_status&.unleakable_visibility?
   end
 
   def serializable_quote?
-    object.quote&.quoted_status&.present?
+    quote? && object.quote.quoted_status.present?
   end
 
   def quote_authorization?
-    object.quote.present? && ActivityPub::TagManager.instance.approval_uri_for(object.quote).present?
+    quote? && ActivityPub::TagManager.instance.approval_uri_for(object.quote).present?
   end
 
   def quote

@@ -124,6 +124,8 @@ export const selectStatusConditions = createAppSelector(
     const isMine = status?.account === userId;
     const isMineAndPrivate =
       userId === status?.account && status.visibility === 'private';
+    const canSelfQuote =
+      isMineAndPrivate || (isMine && status.visibility === 'unleakable');
     const quoteApproval = status?.quote_approval?.current_user;
     return {
       isPublic,
@@ -138,9 +140,9 @@ export const selectStatusConditions = createAppSelector(
       isBoosted: status?.reblogged ?? false,
       isBoostingAllowed: isPublic || isMineAndPrivate,
       isQuoteAutomaticallyAccepted:
-        quoteApproval === 'automatic' && (isPublic || isMineAndPrivate),
+        quoteApproval === 'automatic' && (isPublic || canSelfQuote),
       isQuoteManuallyAccepted:
-        quoteApproval === 'manual' && (isPublic || isMineAndPrivate),
+        quoteApproval === 'manual' && (isPublic || canSelfQuote),
       isQuoteFollowersOnly:
         status?.quote_approval?.automatic[0] === 'followers' ||
         status?.quote_approval?.manual[0] === 'followers',

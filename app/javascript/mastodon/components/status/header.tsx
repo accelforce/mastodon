@@ -20,6 +20,7 @@ import { Icon } from '../icon';
 import { RelativeTimestamp } from '../relative_timestamp';
 import { Skeleton } from '../skeleton';
 import { Tooltip } from '../tooltip';
+import { VisibilityIcon } from '../visibility_icon';
 
 import classes from './header.module.scss';
 import { accountStatusLinkProps, statusLink } from './utils';
@@ -151,6 +152,9 @@ export const StatusHeaderAuthors: React.FC<
   return (
     <p className={classNames(className, classes.name)}>
       {displayName}
+      {status.visibility === 'unleakable' && (
+        <VisibilityIcon visibility={status.visibility} />
+      )}
       {/* Wrap the bullet with a span to not have the whitespace collapse */}
       <span aria-hidden='true'>&bull;</span>
       <Link

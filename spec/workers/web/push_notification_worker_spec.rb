@@ -85,6 +85,24 @@ RSpec.describe Web::PushNotificationWorker do
         .to have_been_made
     end
 
+    context 'with a followees-only status the recipient can no longer view' do
+      let(:notification) do
+        status = Fabricate(:status, visibility: :unleakable)
+        Fabricate(:notification, account: user.account, activity: status, type: :status)
+      end
+
+      it 'does not send the queued push after an unfollow' do
+        author = notification.target_status.account
+        author.follow!(user.account)
+        subscription_id = std_subscription.id
+        author.unfollow!(user.account)
+
+        subject.perform(subscription_id, notification.id)
+
+        expect(a_request(:post, endpoint)).to_not have_been_made
+      end
+    end
+
     context 'with invalid record that will fail' do
       before do
         # Fabricator always runs validation, here we deliberately want to bypass
