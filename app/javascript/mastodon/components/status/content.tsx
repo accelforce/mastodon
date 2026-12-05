@@ -18,7 +18,7 @@ import { EmojiHTML } from '../emoji/html';
 import classes from './content.module.scss';
 import { useHandlersForStatus } from './hooks';
 
-const MAX_LINES = 35;
+const MAX_LINES = 17.5;
 
 export const StatusContent: React.FC<
   {
