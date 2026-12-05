@@ -324,6 +324,27 @@ export const selectIsMinimized = createAppSelector(
   (displayState) => displayState === 'minimized',
 );
 
+export const selectComposeCharsCount = createAppSelector(
+  [
+    (state) => state.server.server.item?.configuration.statuses.max_characters,
+    (state) => state.compose.get('text') as string,
+    (state) =>
+      state.compose.get('spoiler')
+        ? (state.compose.get('spoiler_text') as string)
+        : '',
+    (state) => !!state.compose.get('quoted_status_id'),
+  ],
+  (max, body, spoilerText, hasQuote) => {
+    // The status services promote a standalone CW to the body of an unquoted post.
+    const text =
+      !body.trim() && !hasQuote
+        ? countableText(spoilerText)
+        : spoilerText + countableText(body);
+
+    return { current: length(text), max: max ?? 4096 };
+  },
+);
+
 export const submitComposer = createAppThunk(
   (
     arg: undefined | { redirectOnSuccess?: boolean; force?: boolean } = {},
@@ -337,10 +358,13 @@ export const submitComposer = createAppThunk(
       dispatch(changeCompose(textareaValue));
     }
 
-    const { compose, meta, statuses, server, settings } = getState();
+    const state = getState();
+    const { compose, meta, statuses, settings } = state;
 
     const body = compose.get('text') as string;
-    const spoilerText = compose.get('spoiler_text') as string;
+    const spoilerText = compose.get('spoiler')
+      ? (compose.get('spoiler_text') as string)
+      : '';
     const attachments = compose.get('media_attachments');
     if (
       !(body + spoilerText).trim() &&
@@ -350,10 +374,8 @@ export const submitComposer = createAppThunk(
       dispatch(composerSlice.actions.addError('empty'));
     }
 
-    const maxChars =
-      server.server.item?.configuration.statuses.max_characters ?? 500;
-    const textLength = length(countableText(body) + spoilerText);
-    if (textLength > maxChars) {
+    const { current, max } = selectComposeCharsCount(state);
+    if (current > max) {
       dispatch(composerSlice.actions.addError('too-long'));
     }
 

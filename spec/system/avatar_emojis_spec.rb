@@ -9,6 +9,7 @@ RSpec.describe 'Avatar emoji in a post', :inline_jobs, :js, :streaming do
   let(:password) { 'password' }
   let(:confirmed_at) { Time.zone.now }
   let(:finished_onboarding) { true }
+  let(:post_limit) { StatusLengthValidator::MAX_CHARS }
 
   before { as_a_logged_in_user }
 
@@ -22,8 +23,11 @@ RSpec.describe 'Avatar emoji in a post', :inline_jobs, :js, :streaming do
       publish = frontend_translations('compose.publish')
       text = 'A::@avatar_demo::@avatar_demo: :@unknown@missing.example:'
 
-      fill_in composer, with: ('x' * (501 - text.length)) + text
-      expect(page).to have_text('501/500')
+      over_limit = post_limit + 1
+      counter = [over_limit, post_limit].map { |count| ActiveSupport::NumberHelper.number_to_delimited(count, locale: :en) }.join('/')
+
+      page.driver.with_playwright_page { |browser| browser.get_by_placeholder(composer).fill(text.rjust(over_limit, 'x')) }
+      expect(page).to have_text(counter)
       click_on publish
       expect(page).to have_text(frontend_translations('compose.hints.too-long'))
 

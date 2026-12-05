@@ -133,7 +133,7 @@ export const AccountEdit: FC = () => {
 
   const maxFieldCount = useAppSelector(
     (state) =>
-      state.server.server.item?.configuration.accounts.max_profile_fields ?? 4,
+      state.server.server.item?.configuration.accounts.max_profile_fields ?? 8,
   );
 
   const handleOpenModal = useCallback(

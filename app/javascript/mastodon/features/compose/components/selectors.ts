@@ -1,5 +1,3 @@
-import { length } from 'stringz';
-
 import type { ApiMediaAttachmentJSON } from '@/mastodon/api_types/media_attachments';
 import type { ApiQuotePolicy } from '@/mastodon/api_types/quotes';
 import { immutableListToSuggestions } from '@/mastodon/components/autosuggest/utils';
@@ -7,8 +5,6 @@ import type { StatusVisibility } from '@/mastodon/models/status';
 import type { ComposeType } from '@/mastodon/reducers/slices/composer';
 import { createAppSelector } from '@/mastodon/store';
 import { DAY, MINUTE } from '@/mastodon/utils/time';
-
-import { countableText } from '../util/counter';
 
 export const selectComposePrivacy = createAppSelector(
   [
@@ -51,26 +47,6 @@ export const selectComposeType = createAppSelector(
     }
 
     return 'post';
-  },
-);
-
-export const selectComposeCharsCount = createAppSelector(
-  [
-    (state) => state.server.server.item?.configuration.statuses.max_characters,
-    (state) => state.compose.get('text') as string,
-    (state) =>
-      state.compose.get('spoiler')
-        ? (state.compose.get('spoiler_text') as string)
-        : '',
-  ],
-  (maxChars, text, spoilerText) => {
-    const allText = countableText(text) + spoilerText;
-    return {
-      text,
-      allText,
-      max: maxChars ?? 500,
-      current: length(allText),
-    };
   },
 );
 

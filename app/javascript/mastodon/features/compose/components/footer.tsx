@@ -15,6 +15,7 @@ import { addPoll, uploadCompose } from '@/mastodon/actions/compose';
 import { Button, IconButton } from '@/mastodon/components/button';
 import type { OnEmojiPick } from '@/mastodon/components/emoji/picker';
 import { EmojiPickerButton } from '@/mastodon/components/emoji/picker';
+import { selectComposeCharsCount } from '@/mastodon/reducers/slices/composer';
 import {
   createAppSelector,
   useAppDispatch,
@@ -25,7 +26,6 @@ import classes from '../styles.module.scss';
 
 import {
   selectComposeAttachments,
-  selectComposeCharsCount,
   selectComposeHasAttachments,
   selectComposeType,
 } from './selectors';

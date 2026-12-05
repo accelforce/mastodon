@@ -218,7 +218,6 @@ export const Profile: React.FC<{
 
         <FormStack>
           <TextInputField
-            maxLength={maxDisplayNameLength ?? 40}
             label={
               <FormattedMessage
                 id='onboarding.profile.display_name'
@@ -238,7 +237,6 @@ export const Profile: React.FC<{
           />
 
           <TextAreaField
-            maxLength={500}
             label={
               <FormattedMessage
                 id='onboarding.profile.note'
@@ -293,6 +291,9 @@ export const Profile: React.FC<{
             color='accent'
             onClick={handleSubmit}
             loading={isSaving}
+            disabled={
+              Array.from(displayName).length > (maxDisplayNameLength ?? 64)
+            }
           >
             <FormattedMessage
               id='onboarding.profile.finish'

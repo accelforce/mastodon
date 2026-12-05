@@ -41,7 +41,11 @@ export const NameModal: FC<BaseConfirmationModalProps> = ({ onClose }) => {
   const dispatch = useAppDispatch();
   const handleSave = useCallback(() => {
     if (!isPending) {
-      void dispatch(patchProfile({ display_name: newName })).then(onClose);
+      void dispatch(patchProfile({ display_name: newName })).then((result) => {
+        if (patchProfile.fulfilled.match(result)) {
+          onClose();
+        }
+      });
     }
   }, [dispatch, isPending, newName, onClose]);
 
@@ -53,7 +57,7 @@ export const NameModal: FC<BaseConfirmationModalProps> = ({ onClose }) => {
       onConfirm={handleSave}
       onClose={onClose}
       updating={isPending}
-      disabled={!!maxLength && newName.length > maxLength}
+      disabled={!!maxLength && Array.from(newName).length > maxLength}
       noCloseOnConfirm
       noFocusButton
     >

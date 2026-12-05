@@ -35,14 +35,14 @@ export const BioModal: FC<BaseConfirmationModalProps> = ({ onClose }) => {
     (state) => state.profileEdit,
   );
   const [newBio, setNewBio] = useState(bio ?? '');
-  const maxLength = useAppSelector(
-    (state) => state.server.server.item?.configuration.accounts.max_note_length,
-  );
-
   const dispatch = useAppDispatch();
   const handleSave = useCallback(() => {
     if (!isPending) {
-      void dispatch(patchProfile({ note: newBio })).then(onClose);
+      void dispatch(patchProfile({ note: newBio })).then((result) => {
+        if (patchProfile.fulfilled.match(result)) {
+          onClose();
+        }
+      });
     }
   }, [dispatch, isPending, newBio, onClose]);
 
@@ -60,7 +60,7 @@ export const BioModal: FC<BaseConfirmationModalProps> = ({ onClose }) => {
       onConfirm={handleSave}
       onClose={onClose}
       updating={isPending}
-      disabled={!!maxLength && newBio.length > maxLength}
+      noCloseOnConfirm
       noFocusButton
     >
       <EmojiTextAreaField
@@ -68,7 +68,6 @@ export const BioModal: FC<BaseConfirmationModalProps> = ({ onClose }) => {
         value={newBio}
         onChange={setNewBio}
         aria-labelledby={titleId}
-        maxLength={maxLength}
         className={classes.bioField}
         {...textAreaProps}
         autoFocus
