@@ -8,6 +8,20 @@ RSpec.describe FormattingHelper do
   describe '#rss_status_content_format' do
     subject { helper.rss_status_content_format(status) }
 
+    context 'with adjacent avatars in the body and avatars in the CW and vote' do
+      let(:status) do
+        Fabricate(:status, text: 'A::@avatar::@avatar:B', spoiler_text: ':@avatar:',
+                           poll: Fabricate.build(:poll, options: [':@avatar:', 'Other']))
+      end
+
+      before { Fabricate(:account, username: 'avatar') }
+
+      it 'renders every reference and preserves surrounding text' do
+        expect(parsed_result.css('img').pluck('alt')).to eq(Array.new(4, ':@avatar:'))
+        expect(parsed_result.css('p')[1].text).to eq('A:B')
+      end
+    end
+
     context 'with a Cat author' do
       let(:status) { Fabricate(:status, account: Fabricate(:account, cat: true), text: 'な', spoiler_text: 'な', poll: Fabricate.build(:poll, options: %w(な 나))) }
 

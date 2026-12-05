@@ -33,6 +33,29 @@ RSpec.describe 'Polls' do
       end
     end
 
+    context 'with an avatar in a poll option' do
+      let(:status) { Fabricate(:status, poll: Fabricate.build(:poll, options: [':@avatar:', 'Other'])) }
+      let(:poll) { status.poll }
+
+      before { Fabricate(:account, username: 'avatar') }
+
+      it 'returns option text and avatar metadata in the poll and status APIs' do
+        subject
+
+        expect(response.parsed_body).to include(
+          options: include(include(title: ':@avatar:')),
+          emojis: contain_exactly(include(shortcode: '@avatar', visible_in_picker: false))
+        )
+
+        get "/api/v1/statuses/#{poll.status.id}", headers: headers
+
+        expect(response.parsed_body).to include(
+          emojis: contain_exactly(include(shortcode: '@avatar', visible_in_picker: false)),
+          poll: include(emojis: contain_exactly(include(shortcode: '@avatar')))
+        )
+      end
+    end
+
     context 'when poll is remote and needs refresh' do
       let(:poll) { Fabricate(:poll, last_fetched_at: nil, account: remote_account, status: status) }
       let(:remote_account) { Fabricate :account, domain: 'host.example' }

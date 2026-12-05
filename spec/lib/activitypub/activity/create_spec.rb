@@ -902,6 +902,31 @@ RSpec.describe ActivityPub::Activity::Create do
         end
       end
 
+      context 'with avatar Emoji tags' do
+        let(:object_json) do
+          build_object(
+            content: '<p>:@known: :@unknown@missing.example: :tinking:</p>',
+            tag: [
+              { type: 'Emoji', name: ':@known:', icon: { url: 'https://example.net/known.png' } },
+              { type: 'Emoji', name: ':@unknown@missing.example:', icon: { url: 'https://example.net/unknown.png' } },
+              { type: 'Emoji', name: ':tinking:', icon: { url: 'http://example.com/emoji.png' } },
+            ]
+          )
+        end
+
+        let!(:known) { Fabricate(:account, username: 'known', domain: 'example.com') }
+
+        it 'resolves avatars in local storage and only imports the standard Emoji' do
+          expect { subject.perform }.to change(CustomEmoji, :count).by(1).and not_change(Account, :count)
+
+          expect(sender.statuses.first.emojis).to contain_exactly(
+            have_attributes(shortcode: '@known', account: known),
+            have_attributes(shortcode: 'tinking')
+          )
+          expect(a_request(:get, /example\.net/)).to_not have_been_made
+        end
+      end
+
       context 'with emojis served with invalid content-type' do
         let(:object_json) do
           build_object(

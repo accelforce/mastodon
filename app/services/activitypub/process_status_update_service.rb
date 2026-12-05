@@ -316,7 +316,7 @@ class ActivityPub::ProcessStatusUpdateService < BaseService
     @raw_emojis.each do |raw_emoji|
       custom_emoji_parser = ActivityPub::Parser::CustomEmojiParser.new(raw_emoji)
 
-      next if custom_emoji_parser.shortcode.blank? || custom_emoji_parser.image_remote_url.blank?
+      next unless custom_emoji_parser.valid_shortcode? && custom_emoji_parser.image_remote_url.present?
 
       emoji = CustomEmoji.find_by(shortcode: custom_emoji_parser.shortcode, domain: @account.domain)
 

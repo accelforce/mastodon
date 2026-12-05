@@ -87,6 +87,58 @@ RSpec.describe ActivityPub::NoteSerializer do
     end
   end
 
+  context 'with an avatar as the only Emoji tag' do
+    let!(:parent) { Fabricate(:status, account: account, text: ":@#{other.acct}:", language: 'en') }
+
+    it 'declares the Emoji extension and uses the standard Image form' do
+      expect(subject).to include(
+        'content' => "<p>:@#{other.acct}:</p>",
+        'contentMap' => { 'en' => "<p>:@#{other.acct}:</p>" },
+        'tag' => contain_exactly(
+          include('type' => 'Emoji', 'name' => ":@#{other.acct}:",
+                  'icon' => include('type' => 'Image', 'url' => end_with(other.avatar_original_url)))
+        )
+      )
+      expect(subject['@context']).to include(include('Emoji' => 'toot:Emoji'))
+    end
+  end
+
+  context 'with avatar, quote, collection, and ordinary tags in a Question' do
+    let(:poll) { Fabricate.build(:poll, account: account, options: [":@#{other.acct}:", 'Other']) }
+    let!(:parent) { Fabricate(:status, account: account, text: 'Hello :wave:', language: 'en', preloadable_poll: poll) }
+    let(:collection) { Fabricate(:collection) }
+    let(:quote) { Fabricate(:quote, status: parent, state: :accepted) }
+
+    before do
+      Fabricate(:custom_emoji, shortcode: 'wave')
+      Fabricate(:mention, status: parent, account: other)
+      parent.tags << Fabricate(:tag, name: 'mastodon')
+      parent.tagged_objects.create!(object: collection, ap_type: 'FeaturedCollection', uri: ActivityPub::TagManager.instance.uri_for(collection))
+      quote
+    end
+
+    it 'retains all existing tag types and quote metadata' do
+      quote_uri = ActivityPub::TagManager.instance.uri_for(quote.quoted_status)
+
+      expect(subject).to include(
+        'type' => 'Question',
+        'oneOf' => include(include('name' => ":@#{other.acct}:")),
+        'quote' => quote_uri,
+        '_misskey_quote' => quote_uri,
+        'quoteUri' => quote_uri,
+        'quoteAuthorization' => ActivityPub::TagManager.instance.approval_uri_for(quote),
+        'interactionPolicy' => include('canQuote'),
+        'tag' => contain_exactly(
+          include('type' => 'Mention'),
+          include('type' => 'Hashtag'),
+          include('type' => 'FeaturedCollection'),
+          include('type' => 'Emoji', 'name' => ':wave:'),
+          include('type' => 'Emoji', 'name' => ":@#{other.acct}:")
+        )
+      )
+    end
+  end
+
   context 'with a deleted quote' do
     let(:quoted_status) { Fabricate(:status) }
 

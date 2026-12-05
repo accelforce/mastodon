@@ -15,6 +15,10 @@ class ActivityPub::Parser::CustomEmojiParser
     @json['name']&.delete(':')
   end
 
+  def valid_shortcode?
+    CustomEmoji::SHORTCODE_ONLY_RE.match?(shortcode)
+  end
+
   def image_remote_url
     @json.dig('icon', 'url')
   end

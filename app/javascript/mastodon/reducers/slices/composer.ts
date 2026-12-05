@@ -339,17 +339,20 @@ export const submitComposer = createAppThunk(
 
     const { compose, meta, statuses, server, settings } = getState();
 
-    const text =
-      (compose.get('text') as string) + (compose.get('spoiler_text') as string);
-
+    const body = compose.get('text') as string;
+    const spoilerText = compose.get('spoiler_text') as string;
     const attachments = compose.get('media_attachments');
-    if (!text.trim() && isList(attachments) && attachments.isEmpty()) {
+    if (
+      !(body + spoilerText).trim() &&
+      isList(attachments) &&
+      attachments.isEmpty()
+    ) {
       dispatch(composerSlice.actions.addError('empty'));
     }
 
     const maxChars =
       server.server.item?.configuration.statuses.max_characters ?? 500;
-    const textLength = length(countableText(text));
+    const textLength = length(countableText(body) + spoilerText);
     if (textLength > maxChars) {
       dispatch(composerSlice.actions.addError('too-long'));
     }

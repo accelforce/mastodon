@@ -7,6 +7,33 @@ RSpec.describe ProcessMentionsService do
 
   let(:account) { Fabricate(:account, username: 'alice') }
 
+  it 'only mentions the account written without a leading colon' do
+    avatar = Fabricate(:remote_account)
+    mentioned = Fabricate(:remote_account, protocol: :activitypub)
+    text = ":@#{avatar.acct}: :@missing@unknown.example: @#{mentioned.acct}:"
+    status = Fabricate(:status, account: account, text: text)
+
+    allow(ResolveAccountService).to receive(:new).and_call_original
+
+    expect { subject.call(status) }.to_not change(Account, :count)
+    expect(status.active_mentions.map(&:account)).to eq([mentioned])
+    expect(status.text).to eq(text)
+    expect(ActivityPub::TagManager.instance.cc(status)).to include(mentioned.uri).and not_include(avatar.uri)
+    expect(ResolveAccountService).to_not have_received(:new)
+  end
+
+  it 'only enqueues a notification for the ordinary local mention' do
+    avatar = Fabricate(:account)
+    mentioned = Fabricate(:account)
+    status = Fabricate(:status, account: account, text: ":@#{avatar.acct}: @#{mentioned.acct}:")
+
+    subject.call(status)
+    FanOutOnWriteService.new.call(status)
+
+    expect(LocalNotificationWorker).to have_enqueued_sidekiq_job(mentioned.id, status.active_mentions.first.id, 'Mention', 'mention')
+    expect(LocalNotificationWorker).to_not have_enqueued_sidekiq_job(avatar.id, anything, 'Mention', 'mention')
+  end
+
   context 'when mentions contain blocked accounts' do
     let!(:non_blocked_account)          { Fabricate(:account) }
     let!(:individually_blocked_account) { Fabricate(:account) }

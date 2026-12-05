@@ -64,6 +64,14 @@ describe('countableText', () => {
     expect(countableText('hi @bob')).toBe('hi @bob');
   });
 
+  test('counts remote avatars at full length and discounts a colon-terminated mention', () => {
+    const text = ':@alice.dev@example.com: @alice.dev@example.com:';
+    expect(countableText(text)).toBe(':@alice.dev@example.com: @alice.dev:');
+    expect(countableText(':@alice@grå.org::@bob@example.com:')).toBe(
+      ':@alice@grå.org::@bob@example.com:',
+    );
+  });
+
   test('handles a URL and a mention together', () => {
     expect(countableText('@bob@example.com look https://example.com')).toBe(
       `@bob look ${URL_PLACEHOLDER}`,

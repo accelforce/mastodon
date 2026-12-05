@@ -43,6 +43,15 @@ describe('tokenizeText', () => {
     ]);
   });
 
+  test('tokenizes adjacent avatar shortcodes next to text and punctuation', () => {
+    expect(tokenizeText('A::@alice.dev-ops@a.b::@bob@grå.org:B')).toEqual([
+      'A:',
+      { type: 'custom', code: ':@alice.dev-ops@a.b:' },
+      { type: 'custom', code: ':@bob@grå.org:' },
+      'B',
+    ]);
+  });
+
   test('handles custom emoji with underscores and numbers', () => {
     expect(tokenizeText('Hello :smile_123:!!')).toEqual([
       'Hello ',

@@ -144,6 +144,23 @@ RSpec.describe TranslateStatusService do
       end
     end
 
+    context 'with avatars in all translatable fields' do
+      let(:text) { ':@avatar::@avatar:' }
+      let(:spoiler_text) { 'CW :@avatar:' }
+      let(:poll) { Fabricate(:poll, options: [':@avatar:', 'Other']) }
+
+      before { Fabricate(:account, username: 'avatar') }
+
+      it 'protects each occurrence in the translation input' do
+        protected_shortcode = '<span translate="no">:@avatar:</span>'
+
+        expect(service.send(:source_texts).values).to contain_exactly(
+          "<p>#{protected_shortcode}#{protected_shortcode}</p>",
+          "CW #{protected_shortcode}", protected_shortcode, 'Other'
+        )
+      end
+    end
+
     describe 'status content contains tags' do
       let(:status) { Fabricate(:status, text: 'Hello #hola') }
 

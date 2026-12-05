@@ -28,12 +28,12 @@ export function replaceUrls(text: string, replacement = '') {
 // anything that isn't whitespace or an obvious delimiter — and then
 // vetted by uts58's IDN-aware public-suffix check, so non-ASCII hosts
 // like grå.org or 慕田峪长城.网址 pass while bare words ("@arnt@nope")
-// don't. The leading group forbids slash (already inside a URL path) and any
+// don't. The leading group forbids slash (URL paths), colon (avatar references), and any
 // letter/digit/underscore (already inside a word); it's a capture group
 // rather than a lookbehind, which Safari < 16.4 can't parse. Username stays
 // ASCII to mirror the canonical Account::USERNAME_RE.
 const MENTION_RE =
-  /(^|[^/\p{L}\p{N}_])@([a-z0-9_]+(?:[a-z0-9_.-]*[a-z0-9_])?)@([^\s@/<>?#]+)/giu;
+  /(^|[^/:\p{L}\p{N}_])@([a-z0-9_]+(?:[a-z0-9_.-]*[a-z0-9_])?)@([^\s@/<>?#]+)/giu;
 
 const TRAILING_HOST_PUNCT = /[.,;:!?)\]}'"`]+$/;
 

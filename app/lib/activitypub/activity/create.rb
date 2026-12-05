@@ -270,7 +270,7 @@ class ActivityPub::Activity::Create < ActivityPub::Activity
 
     custom_emoji_parser = ActivityPub::Parser::CustomEmojiParser.new(tag)
 
-    return if custom_emoji_parser.shortcode.blank? || custom_emoji_parser.image_remote_url.blank?
+    return unless custom_emoji_parser.valid_shortcode? && custom_emoji_parser.image_remote_url.present?
 
     emoji = CustomEmoji.find_by(shortcode: custom_emoji_parser.shortcode, domain: @account.domain)
 

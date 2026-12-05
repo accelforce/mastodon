@@ -56,6 +56,29 @@ RSpec.describe ActivityPub::ProcessStatusUpdateService do
       expect(TaggedCollectionResolveWorker).to have_enqueued_sidekiq_job(status.id, bogus_collection, anything)
     end
 
+    context 'with avatar Emoji tags in an update' do
+      let!(:known) { Fabricate(:account, username: 'known', domain: status.account.domain) }
+      let(:payload) do
+        {
+          id: status.uri,
+          type: 'Note',
+          updated: Time.now.utc.iso8601,
+          content: '<p>:@known: :@unknown@missing.example:</p>',
+          tag: [
+            { type: 'Emoji', name: ':@known:', icon: { url: 'https://example.net/known.png' } },
+            { type: 'Emoji', name: ':@unknown@missing.example:', icon: { url: 'https://example.net/unknown.png' } },
+          ],
+        }
+      end
+
+      it 'uses the cached account and skips remote emoji registration and fetching' do
+        expect { subject.call(status, json, json) }.to_not change(CustomEmoji, :count)
+
+        expect(status.reload.emojis).to contain_exactly(have_attributes(account: known, shortcode: '@known'))
+        expect(a_request(:get, /example\.net/)).to_not have_been_made
+      end
+    end
+
     context 'when the changes are only in sanitized-out HTML' do
       let!(:status) { Fabricate(:status, text: '<p>Hello world <a href="https://joinmastodon.org" rel="nofollow">joinmastodon.org</a></p>', account: Fabricate(:account, domain: 'example.com')) }
 

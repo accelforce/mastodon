@@ -61,6 +61,15 @@ RSpec.describe StatusLengthValidator do
     it { is_expected.to allow_value(text).for(:text) }
   end
 
+  context 'with a remote avatar and a colon-terminated ordinary mention at the character limit' do
+    let(:mixed_text) { ':@alice.dev@example.com: @alice.dev@example.com:' }
+    let(:counted_text) { ':@alice.dev@example.com: @alice.dev:' }
+    let(:boundary_text) { ('a' * (100 - counted_text.length - 1)) + " #{mixed_text}" }
+
+    it { is_expected.to allow_value(boundary_text).for(:text) }
+    it { is_expected.to_not allow_value("#{boundary_text}a").for(:text).with_message(too_long_message) }
+  end
+
   context 'when remote usernames are attached to long domains' do
     let(:text) { "@alice@#{'b' * Extractor::MAX_DOMAIN_LENGTH * 2}.com" }
 

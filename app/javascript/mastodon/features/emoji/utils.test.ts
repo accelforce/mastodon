@@ -1,3 +1,5 @@
+import codepointEmoji from 'emojibase-regex/codepoint/emoji';
+
 import { isCustomEmoji, isUnicodeEmoji, stringHasUnicodeFlags } from './utils';
 
 describe('isUnicodeEmoji', () => {
@@ -46,4 +48,32 @@ describe('stringHasUnicodeFlags', () => {
       expect(stringHasUnicodeFlags(text)).toBe(expected);
     },
   );
+});
+
+test('combines the Unicode-mode emoji polyfill with avatar shortcodes', async () => {
+  const unicodeSets = Object.getOwnPropertyDescriptor(
+    RegExp.prototype,
+    'unicodeSets',
+  );
+  Reflect.deleteProperty(RegExp.prototype, 'unicodeSets');
+  vi.resetModules();
+  vi.doMock('@/mastodon/polyfills', () => ({
+    emojiRegexPolyfill: codepointEmoji,
+  }));
+
+  try {
+    const { anyEmojiRegex } = await import('./utils');
+    const matches = Array.from(
+      '😊 :@bob@grå.org: 🇿🇼'.matchAll(anyEmojiRegex()),
+      ([emoji]) => emoji,
+    );
+
+    expect(matches).toEqual(['😊', ':@bob@grå.org:', '🇿🇼']);
+  } finally {
+    if (unicodeSets) {
+      Object.defineProperty(RegExp.prototype, 'unicodeSets', unicodeSets);
+    }
+    vi.doUnmock('@/mastodon/polyfills');
+    vi.resetModules();
+  }
 });

@@ -14,7 +14,7 @@ export function emojiLogger(segment: string) {
 export function isUnicodeEmoji(input: string): boolean {
   return (
     input.length > 0 &&
-    new RegExp(`^(${EMOJI_REGEX})+$`, supportedFlags()).test(input)
+    new RegExp(`^(${emojiRegexSource()})+$`, supportedFlags()).test(input)
   );
 }
 
@@ -34,17 +34,28 @@ export function stringHasUnicodeFlags(input: string): boolean {
 }
 
 // Constant as this is supported by all browsers.
-const CUSTOM_EMOJI_REGEX = /:([a-z0-9_]+):/i;
+const AVATAR_USERNAME = '[a-z0-9_]+(?:[.\\-]+[a-z0-9_]+)*';
+const HOST_CHAR = '[\\p{L}\\p{M}\\p{N}_ßς۽۾་〇]';
+const HOST_LABEL = `${HOST_CHAR}+(?:-+${HOST_CHAR}+)*`;
+const CUSTOM_EMOJI_REGEX = new RegExp(
+  `:([a-z0-9_]+|@${AVATAR_USERNAME}(?:@${HOST_LABEL}(?:\\.${HOST_LABEL})*)?):`,
+  'iu',
+);
 // Use the polyfill regex or the Unicode property escapes if supported.
-const EMOJI_REGEX = emojiRegexPolyfill?.source ?? '\\p{RGI_Emoji}';
+function emojiRegexSource() {
+  return (
+    emojiRegexPolyfill?.source ??
+    (supportsRegExpSets() ? '\\p{RGI_Emoji}' : '(?!)')
+  );
+}
 
 export function isCustomEmoji(input: string): boolean {
-  return new RegExp(`^${CUSTOM_EMOJI_REGEX.source}$`, 'i').test(input);
+  return new RegExp(`^${CUSTOM_EMOJI_REGEX.source}$`, 'iu').test(input);
 }
 
 export function anyEmojiRegex() {
   return new RegExp(
-    `${EMOJI_REGEX}|${CUSTOM_EMOJI_REGEX.source}`,
+    `${emojiRegexSource()}|${CUSTOM_EMOJI_REGEX.source}`,
     supportedFlags('gi'),
   );
 }
@@ -96,5 +107,5 @@ function supportedFlags(flags = '') {
   if (supportsRegExpSets()) {
     return `${flags}v`;
   }
-  return flags;
+  return `${flags}u`;
 }

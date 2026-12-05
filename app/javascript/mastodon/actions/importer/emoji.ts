@@ -5,6 +5,8 @@ import { emojiLogger } from '@/mastodon/features/emoji/utils';
 const log = emojiLogger('actions');
 
 export async function importCustomEmoji(emojis: ApiCustomEmojiJSON[]) {
+  emojis = emojis.filter(({ shortcode }) => !shortcode.startsWith('@'));
+
   if (emojis.length === 0) {
     return;
   }

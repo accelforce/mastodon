@@ -25,7 +25,8 @@ export function loadPolyfills() {
 // In the case of no /v support, rely on the emojibase data.
 async function loadEmojiPolyfills() {
   if (!('unicodeSets' in RegExp.prototype)) {
-    emojiRegexPolyfill = (await import('emojibase-regex/emoji')).default;
+    emojiRegexPolyfill = (await import('emojibase-regex/codepoint/emoji'))
+      .default;
   }
 }
 

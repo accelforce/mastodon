@@ -20,6 +20,42 @@ RSpec.describe 'ActivityPub Inboxes' do
         end
       end
 
+      context 'with avatar Emoji tags' do
+        let(:status_uri) { "#{remote_account.uri}/posts/avatar-emoji" }
+        let(:payload) do
+          {
+            '@context': ['https://www.w3.org/ns/activitystreams', { Emoji: 'https://joinmastodon.org/ns#Emoji' }],
+            id: "#{status_uri}/create",
+            type: 'Create',
+            actor: remote_account.uri,
+            object: {
+              id: status_uri,
+              type: 'Note',
+              attributedTo: remote_account.uri,
+              to: ['https://www.w3.org/ns/activitystreams#Public'],
+              content: '<p>:@known::@unknown@missing.example:</p>',
+              tag: [
+                { type: 'Emoji', name: ':@known:', icon: { type: 'Image', url: 'https://example.net/known.png' } },
+                { type: 'Emoji', name: ':@unknown@missing.example:', icon: { type: 'Image', url: 'https://example.net/unknown.png' } },
+              ],
+            },
+          }
+        end
+
+        before { Fabricate(:account).follow!(remote_account) }
+
+        it 'accepts a signed Create without downloading or registering its avatar emojis' do
+          known = Fabricate(:account, username: 'known', domain: remote_account.domain)
+
+          post inbox_path, params: payload.to_json, headers: { 'CONTENT_TYPE' => 'application/activity+json' }, sign_with: remote_account
+
+          expect(response).to have_http_status(202)
+          expect { ActivityPub::ProcessingWorker.drain }.to_not change(CustomEmoji, :count)
+          expect(Status.find_by!(uri: status_uri).emojis).to contain_exactly(have_attributes(shortcode: '@known', account: known))
+          expect(a_request(:get, /example\.net/)).to_not have_been_made
+        end
+      end
+
       context 'with an excessively large payload' do
         subject { post inbox_path, params: { this: :that, those: :these }.to_json, sign_with: remote_account }
 
