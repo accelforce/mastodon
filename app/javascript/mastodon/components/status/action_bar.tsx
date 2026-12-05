@@ -17,6 +17,7 @@ import {
   useAppDispatch,
   useAppSelector,
 } from '@/mastodon/store/typed_functions';
+import ReplyAllIcon from '@/material-icons/400-24px/reply_all.svg?react';
 
 import { AnimatedNumber } from '../animated_number';
 import { Button, IconButton, ToggleButton, ToggleIconButton } from '../button';
@@ -56,7 +57,7 @@ export const StatusActionBar: React.FC<StatusActionBarProps> = ({
 }) => {
   const status = useAccountStatus(statusId);
   const reblogStatus = useAccountStatus(reblogId);
-  const { contextType } = useStatusContext();
+  const { contextType, variant } = useStatusContext();
   const statusUrl = status?.url ?? status?.uri;
 
   // Actions
@@ -78,7 +79,10 @@ export const StatusActionBar: React.FC<StatusActionBarProps> = ({
     }
   }, [contextType, dispatch, statusId, statusUrl]);
 
-  const { reply, like, bookmark } = useStatusIcons(statusId);
+  const { reply, like, bookmark } = useStatusIcons(
+    statusId,
+    variant === 'page' ? undefined : ReplyAllIcon,
+  );
 
   const currentAccountId = useCurrentAccountId();
 

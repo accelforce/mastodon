@@ -327,7 +327,10 @@ const iconMessages = defineMessages({
   },
 });
 
-export function useStatusIcons(statusId: string) {
+export function useStatusIcons(
+  statusId: string,
+  replyAllIcon: StatusIcon['icon'] = StatusReplyAllIcon,
+) {
   const intl = useIntl();
   const conditions = useAppSelector((state) =>
     selectStatusConditions(state, statusId),
@@ -340,7 +343,7 @@ export function useStatusIcons(statusId: string) {
 
   const isReplyAll = !!status?.in_reply_to_id;
   const reply: StatusIcon = {
-    icon: isReplyAll ? StatusReplyAllIcon : StatusReplyIcon,
+    icon: isReplyAll ? replyAllIcon : StatusReplyIcon,
     title: intl.formatMessage(
       isReplyAll ? iconMessages.replyAll : iconMessages.reply,
     ),
