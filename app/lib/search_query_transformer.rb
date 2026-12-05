@@ -27,13 +27,14 @@ class SearchQueryTransformer < Parslet::Transform
     end
 
     def request
-      search = Chewy::Search::Request.new(*indexes).filter(default_filter)
+      statuses = Status.public_visibility.without_reblogs
+      statuses = statuses.where(library_condition, account_id: @options[:current_account].id) if @flags['in'] == 'library'
 
-      must_clauses.each { |clause| search = search.query.must(clause.to_query) }
-      must_not_clauses.each { |clause| search = search.query.must_not(clause.to_query) }
-      filter_clauses.each { |clause| search = search.filter(**clause.to_query) }
+      must_clauses.each { |clause| statuses = statuses.where(*clause.to_query) }
+      must_not_clauses.each { |clause| statuses = statuses.where(*SearchQueryTransformer.negate(clause.to_query)) }
+      filter_clauses.each { |clause| statuses = statuses.where(*clause.to_query) }
 
-      search
+      statuses
     end
 
     private
@@ -67,47 +68,15 @@ class SearchQueryTransformer < Parslet::Transform
       clauses_by_operator.fetch(:filter, [])
     end
 
-    def indexes
-      case @flags['in']
-      when 'library'
-        [StatusesIndex]
-      when 'public'
-        [PublicStatusesIndex]
-      else
-        [PublicStatusesIndex, StatusesIndex]
-      end
-    end
-
-    def default_filter
-      {
-        bool: {
-          should: [
-            {
-              term: {
-                _index: PublicStatusesIndex.index_name,
-              },
-            },
-            {
-              bool: {
-                must: [
-                  {
-                    term: {
-                      _index: StatusesIndex.index_name,
-                    },
-                  },
-                  {
-                    term: {
-                      searchable_by: @options[:current_account].id,
-                    },
-                  },
-                ],
-              },
-            },
-          ],
-
-          minimum_should_match: 1,
-        },
-      }
+    def library_condition
+      <<~SQL.squish
+        statuses.account_id = :account_id
+        OR EXISTS (SELECT 1 FROM mentions WHERE mentions.status_id = statuses.id AND mentions.account_id = :account_id AND NOT mentions.silent)
+        OR EXISTS (SELECT 1 FROM favourites WHERE favourites.status_id = statuses.id AND favourites.account_id = :account_id)
+        OR EXISTS (SELECT 1 FROM bookmarks WHERE bookmarks.status_id = statuses.id AND bookmarks.account_id = :account_id)
+        OR EXISTS (SELECT 1 FROM statuses boosts WHERE boosts.reblog_of_id = statuses.id AND boosts.account_id = :account_id AND boosts.deleted_at IS NULL)
+        OR EXISTS (SELECT 1 FROM poll_votes WHERE poll_votes.poll_id = statuses.poll_id AND poll_votes.account_id = :account_id)
+      SQL
     end
   end
 
@@ -135,17 +104,23 @@ class SearchQueryTransformer < Parslet::Transform
     end
 
     def to_query
-      if @term.start_with?('#')
-        { match: { tags: { query: @term, operator: 'and' } } }
+      return ['FALSE'] if term.blank?
+
+      if term.start_with?('#')
+        [<<~SQL.squish, Tag.normalize_value_for(:name, term.delete_prefix('#'))]
+          EXISTS (SELECT 1 FROM statuses_tags JOIN tags ON tags.id = statuses_tags.tag_id
+                  WHERE statuses_tags.status_id = statuses.id AND tags.name = ?)
+        SQL
       else
-        { multi_match: { type: 'most_fields', query: @term, fields: ['text', 'text.stemmed'], operator: 'and' } }
+        words = term.split
+        [Array.new(words.size, 'statuses.text &@ ?').join(' AND '), *words]
       end
     end
   end
 
   class PhraseClause < TermClause
     def to_query
-      { match_phrase: { text: { query: @term } } }
+      term.present? ? ['statuses.text &@ ?', term] : ['FALSE']
     end
   end
 
@@ -163,27 +138,21 @@ class SearchQueryTransformer < Parslet::Transform
       case prefix
       when 'has', 'is'
         @filter = :properties
-        @type = :term
         @term = term
       when 'language'
         @filter = :language
-        @type = :term
         @term = language_code_from_term(term)
       when 'from'
         @filter = :account_id
-        @type = :term
         @term = account_id_from_term(term)
       when 'before'
         @filter = :created_at
-        @type = :range
         @term = { lt: date_from_term(term), time_zone: @options[:current_account]&.user_time_zone.presence || 'UTC' }
       when 'after'
         @filter = :created_at
-        @type = :range
         @term = { gt: date_from_term(term), time_zone: @options[:current_account]&.user_time_zone.presence || 'UTC' }
       when 'during'
         @filter = :created_at
-        @type = :range
         @term = { gte: date_from_term(term), lte: date_from_term(term), time_zone: @options[:current_account]&.user_time_zone.presence || 'UTC' }
       when 'in'
         @operator = :flag
@@ -194,11 +163,16 @@ class SearchQueryTransformer < Parslet::Transform
     end
 
     def to_query
-      if @negated
-        { bool: { must_not: { @type => { @filter => @term } } } }
-      else
-        { @type => { @filter => @term } }
-      end
+      condition = case @filter
+                  when :properties
+                    property_condition
+                  when :created_at
+                    date_condition
+                  else
+                    ["statuses.#{@filter} = ?", term]
+                  end
+
+      negated? ? SearchQueryTransformer.negate(condition) : condition
     end
 
     def negated?
@@ -206,6 +180,66 @@ class SearchQueryTransformer < Parslet::Transform
     end
 
     private
+
+    def property_condition
+      case term
+      when 'reply', 'sensitive'
+        ["statuses.#{term} = TRUE"]
+      when 'media', 'image', 'video', 'audio'
+        media_condition
+      when 'poll'
+        ['EXISTS (SELECT 1 FROM polls WHERE polls.id = statuses.poll_id)']
+      when 'quote'
+        ['EXISTS (SELECT 1 FROM quotes WHERE quotes.status_id = statuses.id)']
+      when 'link'
+        ['EXISTS (SELECT 1 FROM preview_cards_statuses WHERE preview_cards_statuses.status_id = statuses.id)']
+      when 'embed'
+        [<<~SQL.squish, PreviewCard.types.fetch('video')]
+          EXISTS (SELECT 1 FROM preview_cards_statuses JOIN preview_cards ON preview_cards.id = preview_cards_statuses.preview_card_id
+                  WHERE preview_cards_statuses.status_id = statuses.id AND preview_cards.type = ?)
+        SQL
+      else
+        ['FALSE']
+      end
+    end
+
+    def media_condition
+      displayed_attachments = <<~SQL.squish
+        SELECT media_attachments.type FROM media_attachments
+        WHERE media_attachments.status_id = statuses.id
+          AND (statuses.ordered_media_attachment_ids IS NULL OR media_attachments.id = ANY(statuses.ordered_media_attachment_ids))
+        ORDER BY array_position(statuses.ordered_media_attachment_ids, media_attachments.id), media_attachments.id
+        LIMIT #{Status::MEDIA_ATTACHMENTS_LIMIT}
+      SQL
+
+      return ["EXISTS (#{displayed_attachments})"] if term == 'media'
+
+      ["EXISTS (SELECT 1 FROM (#{displayed_attachments}) displayed WHERE displayed.type = ?)", MediaAttachment.types.fetch(term)]
+    end
+
+    def date_condition
+      value = term.values.first
+      epoch = EPOCH_RE.match?(value)
+      timestamp = epoch ? Time.at(Rational(value.to_i, 1_000)).utc : local_timestamp(value)
+      calendar_day = !epoch && !Date._iso8601(value).key?(:hour)
+
+      case prefix
+      when 'before'
+        ['statuses.created_at < ?', timestamp]
+      when 'after'
+        calendar_day ? ['statuses.created_at >= ?', timestamp.advance(days: 1)] : ['statuses.created_at > ?', timestamp]
+      when 'during'
+        calendar_day ? ['statuses.created_at >= ? AND statuses.created_at < ?', timestamp, timestamp.advance(days: 1)] : ['statuses.created_at = ?', timestamp]
+      end
+    end
+
+    def local_timestamp(value)
+      # Use the same ISO 8601 parser as validation, including dates with omitted components.
+      date = DateTime.iso8601(value)
+      return date.to_time.utc if Date._iso8601(value).key?(:offset)
+
+      Time.find_zone!(term[:time_zone]).local(date.year, date.month, date.day, date.hour, date.min, date.sec + date.sec_fraction)
+    end
 
     def account_id_from_term(term)
       return @options[:current_account]&.id || -1 if term == 'me'
@@ -241,16 +275,27 @@ class SearchQueryTransformer < Parslet::Transform
     end
   end
 
+  def self.negate(condition)
+    sql, *values = condition
+    ["(#{sql}) IS NOT TRUE", *values]
+  end
+
   rule(clause: subtree(:clause)) do
     prefix   = clause[:prefix][:term].to_s.downcase if clause[:prefix]
     operator = clause[:operator]&.to_s
-    term     = clause[:phrase] ? clause[:phrase].map { |term| term[:term].to_s }.join(' ') : clause[:term].to_s
+    term     = if clause[:phrase]
+                 clause[:phrase].map { |word| word[:term].to_s }.join(' ')
+               elsif clause[:shortcode]
+                 ":#{clause[:shortcode][:term]}:"
+               else
+                 clause[:term].to_s
+               end
 
     if clause[:prefix] && SUPPORTED_PREFIXES.include?(prefix)
       PrefixClause.new(prefix, operator, term, current_account: current_account)
     elsif clause[:prefix]
       TermClause.new(operator, "#{prefix} #{term}")
-    elsif clause[:term]
+    elsif clause[:term] || clause[:shortcode]
       TermClause.new(operator, term)
     elsif clause[:phrase]
       PhraseClause.new(operator, term)

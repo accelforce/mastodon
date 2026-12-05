@@ -1,68 +1,73 @@
 # frozen_string_literal: true
 
 class StatusesSearchService < BaseService
-  include SearchStoplight
-
-  ES_QUERY_TIMEOUT = ENV.fetch('ES_QUERY_TIMEOUT', '10s')
+  QUERY_TIMEOUT = ENV.fetch('PGROONGA_QUERY_TIMEOUT', '10s')
 
   def call(query, account = nil, options = {})
-    MastodonOTELTracer.in_span('StatusesSearchService#call') do |span|
-      @query   = query&.strip
-      @account = account
-      @options = options
-      @limit   = options[:limit].to_i
-      @offset  = options[:offset].to_i
-      convert_deprecated_options!
+    return [] if account.nil? || options[:limit].to_i <= 0
 
+    MastodonOTELTracer.in_span('StatusesSearchService#call') do |span|
       span.add_attributes(
-        'search.offset' => @offset,
-        'search.limit' => @limit,
-        'search.backend' => Chewy.enabled? ? 'elasticsearch' : 'database'
+        'search.offset' => options[:offset].to_i,
+        'search.limit' => options[:limit].to_i,
+        'search.backend' => 'pgroonga'
       )
 
-      status_search_results.tap do |results|
-        span.set_attribute('search.results.count', results.size)
+      with_statement_timeout do
+        parsed_query = SearchQueryTransformer.new.apply(SearchQueryParser.new.parse(query.to_s.strip), current_account: account)
+
+        search(parsed_query.request, account, options).tap do |results|
+          span.set_attribute('search.results.count', results.size)
+        end
       end
     end
+  rescue ActiveRecord::QueryCanceled, Parslet::ParseFailed
+    []
   end
 
   private
 
-  def status_search_results
-    request             = parsed_query.request
-    results             = elastic_stoplight_wrapper.run { request.timeout(ES_QUERY_TIMEOUT).collapse(field: :id).order(id: { order: :desc }).limit(@limit).offset(@offset).objects.compact }
-    account_ids         = results.map(&:account_id)
-    account_domains     = results.map(&:account_domain)
+  def with_statement_timeout
+    Status.with_connection do |connection|
+      connection.transaction(requires_new: true) do
+        previous_timeout = connection.select_value('SHOW statement_timeout')
+        connection.execute("SET LOCAL statement_timeout = #{connection.quote(QUERY_TIMEOUT)}")
 
-    @account.preload_relations!(account_ids, account_domains)
-
-    results.reject { |status| StatusFilter.new(status, @account).filtered? }
-  rescue Stoplight::Error::RedLight, Faraday::ConnectionFailed, Parslet::ParseFailed, Errno::ENETUNREACH, OpenSSL::SSL::SSLError, Elastic::Transport::Transport::Error
-    []
+        # A successful savepoint release would otherwise leave the timeout in
+        # effect for the caller's transaction. Rollback handles the error path.
+        yield.tap do
+          connection.execute("SET LOCAL statement_timeout = #{connection.quote(previous_timeout)}")
+        end
+      end
+    end
   end
 
-  def parsed_query
-    SearchQueryTransformer.new.apply(SearchQueryParser.new.parse(@query), current_account: @account)
-  end
+  def search(request, account, options)
+    limit = options[:limit].to_i
+    offset = options[:offset].to_i
+    results = []
 
-  def convert_deprecated_options!
-    syntax_options = []
+    request = request.reorder(nil).includes(:account)
+    request = request.where(account_id: options[:account_id]) if options[:account_id].present?
+    request = request.where('statuses.id > ?', options[:min_id].to_i) if options[:min_id].present?
+    request = request.where(id: ...options[:max_id].to_i) if options[:max_id].present?
 
-    if @options[:account_id]
-      username = Account.select(:username, :domain).find(@options[:account_id]).acct
-      syntax_options << "from:@#{username}"
+    request.find_in_batches(batch_size: [limit, 100].max, order: :desc) do |batch|
+      account.preload_relations!(batch.map(&:account_id), batch.map(&:account_domain))
+
+      batch.each do |status|
+        next if StatusFilter.new(status, account).filtered?
+
+        if offset.positive?
+          offset -= 1
+          next
+        end
+
+        results << status
+        return results if results.size == limit
+      end
     end
 
-    if @options[:min_id]
-      timestamp = Mastodon::Snowflake.to_time(@options[:min_id].to_i)
-      syntax_options << "after:\"#{timestamp.iso8601}\""
-    end
-
-    if @options[:max_id]
-      timestamp = Mastodon::Snowflake.to_time(@options[:max_id].to_i)
-      syntax_options << "before:\"#{timestamp.iso8601}\""
-    end
-
-    @query = "#{@query} #{syntax_options.join(' ')}".strip if syntax_options.any?
+    results
   end
 end

@@ -20,6 +20,41 @@ RSpec.describe 'Search API' do
           .to start_with('application/json')
       end
 
+      context 'when searching statuses' do
+        let!(:status) { Fabricate(:status, account: user.account, text: '電車', language: 'ja') }
+
+        it 'returns matching posts and preserves the response shape' do
+          get '/api/v2/search', headers: headers, params: { q: '電車 language:ja', type: 'statuses' }
+
+          expect(response).to have_http_status(200)
+          expect(response.parsed_body[:statuses].pluck(:id)).to eq [status.id.to_s]
+          expect(response.parsed_body).to include(accounts: [], hashtags: [], collections: [])
+        end
+
+        ['has:media', '-has:quote', 'during:2026-10-11', '-from:me'].each do |query|
+          it "rejects #{query} without a positive term" do
+            get '/api/v2/search', headers: headers, params: { q: query, type: 'statuses' }
+
+            expect(response).to have_http_status(400)
+            expect(response.parsed_body[:error]).to eq 'At least one keyword or phrase is required'
+          end
+        end
+
+        it 'keeps the invalid date error response' do
+          get '/api/v2/search', headers: headers, params: { q: 'during:invalid', type: 'statuses' }
+
+          expect(response).to have_http_status(422)
+          expect(response.parsed_body[:error]).to eq 'Invalid date supplied'
+        end
+
+        it 'allows a positive self filter without a keyword' do
+          get '/api/v2/search', headers: headers, params: { q: 'from:me language:ja', type: 'statuses' }
+
+          expect(response).to have_http_status(200)
+          expect(response.parsed_body[:statuses].pluck(:id)).to eq [status.id.to_s]
+        end
+      end
+
       context 'when searching accounts' do
         let(:params) { { q: 'test', type: 'accounts' } }
 
@@ -133,6 +168,16 @@ RSpec.describe 'Search API' do
 
       before do
         get '/api/v2/search', params: search_params
+      end
+
+      context 'when searching for a public post by its body' do
+        let!(:status) { Fabricate(:status, text: 'hide body search from unauthenticated viewers') }
+        let(:search_params) { { q: status.text, type: 'statuses' } }
+
+        it 'returns no posts' do
+          expect(response).to have_http_status(200)
+          expect(response.parsed_body[:statuses]).to be_empty
+        end
       end
 
       context 'without a `q` param' do
